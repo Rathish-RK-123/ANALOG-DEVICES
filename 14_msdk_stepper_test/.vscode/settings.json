@@ -1,0 +1,24 @@
+{
+    "C_Cpp.default.forcedInclude": [
+        "${workspaceFolder}/build/project_defines.h"
+    ],
+    "cfs.project.target": "MAX32690",
+    "cfs.jlink.device": "MAX32690",
+    "cfs.project.board": "EvKit_V1",
+    "cfs.programFile": "${workspaceFolder}/build/${workspaceFolderBasename}.elf",
+    "cfs.configureWorkspace": "Yes",
+    "cfs.project.firmwarePlatform": "MSDK",
+    "cfs.openocd.target": "target/max32690.cfg",
+    "cfs.openocd.interface": "interface/cmsis-dap.cfg",
+    "cfs.openocd.riscvTarget": "target/max32690_riscv.cfg",
+    "cfs.openocd.riscvInterface": "interface/ftdi/olimex-arm-usb-ocd-h.cfg",
+    "cfs.debugPath": "${workspaceFolder}/build",
+    "cfs.riscvProgramFile": "${workspaceFolder}/build/buildrv/riscv.elf",
+    "cfs.riscvDebugPath": "${workspaceFolder}/build/buildrv",
+    "cmake.sourceDirectory": "${workspaceFolder}/motor_tft_buildcheck",
+    "cfs.project.name": "14_msdk_stepper_test",
+    "cfs.toolchain.armAArch32GCC.path": "/home/rk/.local/share/com.analog.cfs/packages/conan/p/gnu_acdc6a6cb019ff/p",
+    "cfs.cmsis.svdFile": "/home/rk/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/CMSIS/Device/Maxim/MAX32690/Include/max32690.svd",
+    "cfs.openocd.path": "/home/rk/analog/cfs/2.4.0/Tools/openocd",
+    "cfs.activeContext": "14_msdk_stepper_test"
+}

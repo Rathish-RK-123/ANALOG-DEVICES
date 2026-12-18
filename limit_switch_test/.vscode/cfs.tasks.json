@@ -1,0 +1,36 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "build",
+      "type": "shell",
+      "command": "make -C m4 -r -j 8 --output-sync=target --no-print-directory TARGET=${config:cfs.project.target} BOARD=${config:cfs.project.board} MAKE=make PROJECT=${config:cfs.project.name}",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "clean",
+      "type": "shell",
+      "command": "make -C m4 -r -j 8 --output-sync=target --no-print-directory TARGET=${config:cfs.project.target} BOARD=${config:cfs.project.board} MAKE=make PROJECT=${config:cfs.project.name} distclean",
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "flash (OpenOCD)",
+      "type": "shell",
+      "command": "make -C m4 -r -j 8 --output-sync=target --no-print-directory TARGET=${config:cfs.project.target} BOARD=${config:cfs.project.board} MAKE=make PROJECT=${config:cfs.project.name} && arm-none-eabi-gdb --cd=\"${workspaceFolder}/m4\" --se=\"${config:cfs.programFile}\" --symbols=${config:cfs.programFile} -x=\"${workspaceFolder}/m4/.vscode/flash.gdb\" --ex=\"flash_m4 ${config:cfs.openocd.path} ${config:cfs.openocd.interface} ${config:cfs.openocd.target}\" --batch",
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "flash & run (OpenOCD)",
+      "type": "shell",
+      "command": "make -C m4 -r -j 8 --output-sync=target --no-print-directory TARGET=${config:cfs.project.target} BOARD=${config:cfs.project.board} MAKE=make PROJECT=${config:cfs.project.name} && arm-none-eabi-gdb --cd=\"${workspaceFolder}/m4\" --se=\"${config:cfs.programFile}\" --symbols=${config:cfs.programFile} -x=\"${workspaceFolder}/m4/.vscode/flash.gdb\" --ex=\"flash_m4_run ${config:cfs.openocd.path} ${config:cfs.openocd.interface} ${config:cfs.openocd.target}\" --batch",
+      "group": "build",
+      "problemMatcher": []
+    }
+  ]
+}

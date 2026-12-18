@@ -1,0 +1,152 @@
+{
+    "configurations": [
+        {
+            "name": "Win32",
+            "includePath": [
+                "${default}",
+                "${workspaceFolder}",
+                "${workspaceFolder}/**"
+            ],
+            "defines": [
+                "${config:cfs.project.board}",
+                "TARGET=${config:cfs.project.target}",
+                "__GNUC__"
+            ],
+            "intelliSenseMode": "gcc-arm",
+            "compilerPath": "${config:cfs.toolchain.armAArch32GCC.path}/bin/arm-none-eabi-gcc.exe",
+            "browse": {
+                "path": [
+                    "${default}",
+                    "${workspaceFolder}",
+                    "${workspaceFolder}/**"
+                ]
+            }
+        },
+        {
+            "name": "Linux",
+            "includePath": [
+                "${workspaceFolder}",
+                "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/Boards/MAX32690/EvKit_V1/Include",
+                "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/MiscDrivers",
+                "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/MiscDrivers/LED",
+                "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/MiscDrivers/PushButton",
+                "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/MiscDrivers/ExtMemory",
+                "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/MiscDrivers/Display",
+                "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/MiscDrivers/CODEC",
+                "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/MiscDrivers/Display/fonts",
+                "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Include/MAX32690",
+                "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/ADC",
+                "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/CAN",
+                "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/CTB",
+                "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/DMA",
+                "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/EMCC",
+                "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/FLC",
+                "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/GPIO",
+                "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/HPB",
+                "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/I2C",
+                "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/I2S",
+                "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/ICC",
+                "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/LP",
+                "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/LPCMP",
+                "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/OWM",
+                "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/PT",
+                "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/RTC",
+                "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/SEMA",
+                "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/SPI",
+                "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/SPIXF",
+                "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/SPIXR",
+                "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/TRNG",
+                "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/TMR",
+                "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/UART",
+                "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/WDT",
+                "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/WUT",
+                "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/CMSIS/Device/Maxim/MAX32690/Include",
+                "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/CMSIS/5.9.0/Core/Include"
+            ],
+            "defines": [
+                "TARGET=MAX32690",
+                "MAX32690",
+                "TARGET_REV=0x4131",
+                "DEBUG",
+                "MXC_ASSERT_ENABLE",
+                "LIB_BOARD",
+                "EXT_FLASH_MX25",
+                "MAX32690GTK_PACKAGE_TQFN",
+                "MXC_SPI_V1"
+            ],
+            "intelliSenseMode": "linux-gcc-arm",
+            "compilerPath": "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/gnu_acdc6a6cb019ff/p/bin/arm-none-eabi-gcc",
+            "browse": {
+                "path": [
+                    "${workspaceFolder}",
+                        "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/Boards/MAX32690/EvKit_V1/Include",
+                    "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/MiscDrivers",
+                    "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/MiscDrivers/LED",
+                    "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/MiscDrivers/PushButton",
+                    "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/MiscDrivers/ExtMemory",
+                    "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/MiscDrivers/Display",
+                    "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/MiscDrivers/CODEC",
+                    "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/MiscDrivers/Display/fonts",
+                    "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Include/MAX32690",
+                    "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/ADC",
+                    "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/CAN",
+                    "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/CTB",
+                    "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/DMA",
+                    "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/EMCC",
+                    "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/FLC",
+                    "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/GPIO",
+                    "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/HPB",
+                    "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/I2C",
+                    "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/I2S",
+                    "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/ICC",
+                    "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/LP",
+                    "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/LPCMP",
+                    "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/OWM",
+                    "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/PT",
+                    "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/RTC",
+                    "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/SEMA",
+                    "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/SPI",
+                    "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/SPIXF",
+                    "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/SPIXR",
+                    "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/TRNG",
+                    "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/TMR",
+                    "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/UART",
+                    "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/WDT",
+                    "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source/WUT",
+                    "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/CMSIS/Device/Maxim/MAX32690/Include",
+                    "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/CMSIS/5.9.0/Core/Include",
+                    "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Source",
+                    "${env:HOME}/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/MiscDrivers"
+                ]
+            },
+            "compilerArgs": [
+                "-mthumb",
+                "-mcpu=cortex-m4",
+                "-mfloat-abi=softfp",
+                "-mfpu=fpv4-sp-d16"
+            ],
+            "cStandard": "gnu17"
+        },
+        {
+            "name": "Mac",
+            "includePath": [
+                "${default}"
+            ],
+            "defines": [
+                "${config:cfs.project.board}",
+                "TARGET=${config:cfs.project.target}",
+                "__GNUC__"
+            ],
+            "intelliSenseMode": "gcc-arm",
+            "compilerPath": "${config:cfs.toolchain.armAArch32GCC.path}/bin/arm-none-eabi-gcc",
+            "browse": {
+                "path": [
+                    "${default}",
+                    "${workspaceFolder}",
+                    "${workspaceFolder}/**"
+                ]
+            }
+        }
+    ],
+    "version": 4
+}

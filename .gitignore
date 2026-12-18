@@ -1,0 +1,45 @@
+# Build output
+build/
+build_*/
+buildrv/
+out/
+twister-out*/
+*.o
+*.d
+*.su
+*.elf
+*.hex
+*.bin
+*.map
+*.lst
+*.cgraph
+*.expand
+*.dfinish
+
+# Tool caches and dependencies
+node_modules/
+.npm-cache/
+.catalog/
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Logs and editor noise
+*.log
+*.swp
+*~
+.DS_Store
+Thumbs.db
+
+# Secrets
+.env
+.env.*
+*.pem
+*.key
+*.p12
+id_rsa*
+id_ed25519*
+
+# Archive snapshots (contain build output and caches)
+*.zip

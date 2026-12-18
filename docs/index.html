@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MAX32690 &amp; SCARA Dosa Robot</title>
+<link rel="icon" href="assets/scara-trajectory.svg">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="hero">
+  <h1>Embedded Systems &amp; SCARA Robotics</h1>
+  <p>MAX32690 → embedded firmware → motor control → SCARA robotics → dosa automation</p>
+  <nav>
+    <a href="#lab">Learning Lab</a><a href="#scara">SCARA</a><a href="#modules">Modules</a>
+    <a href="#architecture">Architecture</a><a href="#hardware">Hardware</a><a href="#gallery">Gallery</a>
+  </nav>
+</header>
+<main>
+  <section id="lab">
+    <h2>MAX32690 Learning Lab</h2>
+    <div class="scene" data-scene="max" data-still="10">
+      <div class="controls"></div>
+      <div class="stage" role="img" aria-label="Animated MAX32690 board and peripherals"></div>
+    </div>
+  </section>
+
+  <section id="scara">
+    <h2>SCARA dosa robot</h2>
+    <div class="scene" data-scene="nozzle" data-still="14.9">
+      <div class="controls">
+        <label><input type="radio" name="tool" value="nozzle" checked> Nozzle spreads (concept)</label>
+        <label><input type="radio" name="tool" value="spreader"> Pour, then spread (firmware)</label>
+        <label><input type="checkbox" id="axes" checked> Axis labels</label>
+      </div>
+      <div class="stage" role="img" aria-label="Animated SCARA arm spreading a dosa"></div>
+    </div>
+    <p class="note">Illustration, not a recording or a validated simulation. Arm lengths and spiral path follow the firmware.</p>
+  </section>
+
+  <section id="modules">
+    <h2>Project modules</h2>
+    <div class="filters" role="group" aria-label="Filter modules"></div>
+    <div class="cards"></div>
+  </section>
+
+  <section id="architecture">
+    <h2>System architecture</h2>
+    <img src="assets/system-architecture.svg" alt="Host PC and limit switch to MAX32690 to motor drivers and relay">
+  </section>
+
+  <section id="hardware">
+    <h2>Hardware</h2>
+    <img src="assets/hardware-pin-map.svg" alt="SCARA firmware pin map">
+    <p class="warn"><strong>Safety:</strong> with a saved calibration the X axis moves by itself about 3 s after reset. There is no hardware emergency stop, and only X has a limit switch.</p>
+  </section>
+
+  <section id="gallery">
+    <h2>Demo gallery</h2>
+    <div class="gallery">
+      <figure><img src="assets/scara-trajectory.svg" alt="Spiral trajectory plot" loading="lazy"><figcaption>Spiral path plotted from the firmware constants</figcaption></figure>
+      <figure><img src="assets/scara-firmware-sequence.svg" alt="Pour then spread sequence" loading="lazy"><figcaption>Illustration of the firmware cycle</figcaption></figure>
+    </div>
+    <p class="note">No photograph or video of the physical robot has been added yet.</p>
+  </section>
+</main>
+<footer><a href="https://github.com/Rathish-RK-123/ANALOG-DEVICES">github.com/Rathish-RK-123/ANALOG-DEVICES</a>
+<p>Learning modules originate from <a href="https://github.com/TharunBabu-05/Analog_Deviced_Hackathon">TharunBabu-05/Analog_Deviced_Hackathon</a>.</p></footer>
+<script src="scenes.js"></script>
+<script src="animations.js"></script>
+</body>
+</html>

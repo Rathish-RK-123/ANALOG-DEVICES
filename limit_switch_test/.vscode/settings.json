@@ -1,0 +1,17 @@
+{
+  "cfs.project.name": "m4",
+  "cfs.project.target": "MAX32690",
+  "cfs.project.board": "EvKit_V1",
+  "cfs.project.firmwarePlatform": "MSDK",
+  "cfs.project.toolchain.id": "arm.none.eabi.toolchain",
+  "cfs.configureWorkspace": "Yes",
+  "cfs.jlink.device": "MAX32690",
+  "cfs.openocd.target": "target/max32690.cfg",
+  "cfs.openocd.interface": "interface/cmsis-dap.cfg",
+  "cfs.cmsis.svdFile": "${command:cfs.tool.path.msdk}/Libraries/CMSIS/Device/Maxim/MAX32690/Include/max32690.svd",
+  "cfs.programFile": "${workspaceFolder}/m4/build/m4.elf",
+  "cfs.debugPath": "${workspaceFolder}/m4/build",
+  "C_Cpp.default.forcedInclude": [
+    "${workspaceFolder}/m4/build/project_defines.h"
+  ]
+}

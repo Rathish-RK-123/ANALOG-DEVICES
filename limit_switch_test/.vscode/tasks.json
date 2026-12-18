@@ -1,0 +1,12 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "serial monitor (115200)",
+      "type": "shell",
+      "command": "python3 -m serial.tools.miniterm /dev/serial/by-id/usb-FTDI_FT231X_USB_UART_D30GQG60-if00-port0 115200",
+      "problemMatcher": [],
+      "isBackground": true
+    }
+  ]
+}

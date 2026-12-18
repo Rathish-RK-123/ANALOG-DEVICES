@@ -1,0 +1,30 @@
+{
+  "version": 4,
+  "configurations": [
+    {
+      "name": "Linux",
+      "includePath": [
+        "${workspaceFolder}/m4",
+        "/home/rk/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/Boards/MAX32690/EvKit_V1/Include",
+        "/home/rk/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/PeriphDrivers/Include/MAX32690",
+        "/home/rk/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/CMSIS/Device/Maxim/MAX32690/Include",
+        "/home/rk/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/CMSIS/5.9.0/Core/Include",
+        "/home/rk/.local/share/com.analog.cfs/packages/conan/p/msdk99aab47a37c88/p/Libraries/MiscDrivers/**"
+      ],
+      "defines": [
+        "MAX32690",
+        "TARGET=MAX32690",
+        "TARGET_REV=0x4131"
+      ],
+      "compilerPath": "/home/rk/.local/share/com.analog.cfs/packages/conan/p/gnu_acdc6a6cb019ff/p/bin/arm-none-eabi-gcc",
+      "compilerArgs": [
+        "-mthumb",
+        "-mcpu=cortex-m4",
+        "-mfloat-abi=softfp",
+        "-mfpu=fpv4-sp-d16"
+      ],
+      "cStandard": "gnu17",
+      "intelliSenseMode": "linux-gcc-arm"
+    }
+  ]
+}
