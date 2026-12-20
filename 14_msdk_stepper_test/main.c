@@ -5,17 +5,19 @@
  * MOVE X|Y|Z|ALL CW|CCW <pulses> <low_us>, STOP, PING, STATUS.
  * Single-word commands work without a line ending.
  *
- * X-axis limit-switch homing (X_HOMING_ENABLED):
- * PY       calibrate from the hand-set start pose: find the switch, count the
- *          pulses, return the same count. The count becomes the return offset
- *          (RAM only) that DOSA/SPIRAL use. Never touches Y, Z or the relay.
- * HOME     home X to the switch, then return CCW by the calibrated offset.
+ * X/Y/Z limit-switch homing (X_HOMING_ENABLED). All three axes start together,
+ * each touches its switch ONCE, stops, and all return together. Cruise periods
+ * are planned from each axis's travel so that they arrive at the same time.
+ * PY       calibrate: home, return by the measured counts, save X/Y offsets.
+ * HOME     home, then return X/Y by the saved offsets and Z by its measured count.
+ * PZ       retry the Z-only measurement (X/Y must be calibrated and centered).
  * HSTAT    homing status, switch level and settings.
- * HCAL     calibration: home to the switch and stay there.
+ * HCAL     X only: home to the switch and stay there.
  * HJOG CW|CCW <pulses>   calibration jog (switch monitored), then HACCEPT.
  * HACCEPT  take the jogged distance as the return offset (RAM only).
- * HSET SPEED|LATCH|EMERG|OFFSET <value>   run-time settings (RAM only).
- * DOSA and SPIRAL home X first and refuse to move if homing fails.
+ * HSET SPEED|YSEEK|ZSEEK|YRETURN|ZRETURN|EMERG|TIMEOUT|OFFSET <value>   (RAM only)
+ *          SPEED/YSEEK/ZSEEK/..RETURN are the fastest low time an axis may use.
+ * Startup and DOSA/SPIRAL home all three; cycles are blocked on any failure.
  */
 #include <math.h>
 #include <stdint.h>
@@ -35,7 +37,6 @@
 #include "icc.h"
 #include <stddef.h>
 
-/* Retained from your verified working firmware. */
 #define X_STEP MXC_GPIO_PIN_8   /* P0.8  GPIO Port 0 / JH1, shield X.STEP (D2) */
 #define X_DIR  MXC_GPIO_PIN_9   /* P0.9  GPIO Port 0 / JH1, shield X.DIR  (D5) */
 #define Y_STEP MXC_GPIO_PIN_28  /* P2.28 GPIO Port 2 / JH5, shield Y.STEP (D3) */
@@ -115,7 +116,7 @@
 
 /* Direction toward the switch.
  * Verified on the machine: CCW (X_DIR LOW) moves X toward the limit switch.
- * Therefore homing seeks CCW, backs off CW, and returns CW to the start pose.
+ * Therefore homing seeks CCW and returns CW to the start pose.
  */
 #define X_HOME_CW 0
 
@@ -138,6 +139,56 @@
 #if X_LIMIT_ACTIVE_LEVEL != 0 && X_LIMIT_ACTIVE_LEVEL != 1
 #error "X_LIMIT_ACTIVE_LEVEL must be 0 or 1"
 #endif
+
+/* Y-axis limit switch: P0.7 input, NC contact to GPIO and COM to GND.
+ * NC + internal pull-up: released = LOW, pressed/open = HIGH.
+ * Y CCW is the homing direction (arm moves upward); verify mechanically before enabling motor power. */
+#define Y_LIMIT_PORT       MXC_GPIO0
+#define Y_LIMIT_PIN        MXC_GPIO_PIN_7
+#define Y_LIMIT_PIN_NAME   "P0.7"
+#define Y_HOME_CW          0
+#define Y_LIMIT_ACTIVE_LEVEL 1
+#define Y_HOME_RETURN_LOW_US 176UL /* fastest Y return */
+/* Fastest Y seek. The planner only ever slows an axis down from its fastest
+ * value so that all three arrive together. Y ramps at Y_SEEK_ACCEL. */
+#ifndef Y_FAST_SEEK_LOW_US
+#define Y_FAST_SEEK_LOW_US     340UL
+#endif
+#define Y_FAST_SEEK_MIN_LOW_US 340UL  /* fastest value HSET YSEEK accepts */
+#define Y_SEEK_ACCEL           3000.0f /* pulses/s per second */
+/* Large fail-safe ceiling, not the normal stopping point. Normal Y homing stops immediately when the limit switch is detected. Set this to the measured maximum safe mechanical travel before operation. */
+#ifndef Y_HOME_EMERGENCY_PULSES
+#define Y_HOME_EMERGENCY_PULSES 100000UL
+#endif
+#define Y_HOME_RELEASE_MAX_PULSES 1000UL
+
+/* Z-axis limit: P2.8 / JH4 pin 8. NC contact to GPIO, COM to GND.
+ * With pull-up: released = LOW, pressed (NC opens) = HIGH. */
+#define Z_LIMIT_PORT MXC_GPIO2
+#define Z_LIMIT_PIN MXC_GPIO_PIN_8
+#define Z_LIMIT_PIN_NAME "P2.8"
+#define Z_LIMIT_ACTIVE_LEVEL 1
+#define Z_HOME_CW 0 /* verified by user: CCW moves Z toward its switch */
+#define Z_CAL_LOW_US 600UL
+#define Z_CAL_TIMEOUT_MS 120000UL /* fault protection only; no travel-distance target */
+#define Z_SEEK_MIN_LOW_US 400UL   /* fastest value HSET ZSEEK / ZRETURN accepts */
+/* Fault ceiling: about one Z output revolution (measured travel 17297). */
+#define Z_HOME_EMERGENCY_PULSES 31000UL
+#define Z_HOME_RELEASE_MAX_PULSES 1000UL
+
+/* Travel measured on the machine, used to plan speeds until a calibration or a
+ * successful homing run supplies a newer count. */
+#define X_NOMINAL_PULSES 7403UL
+#define Y_NOMINAL_PULSES 24477UL
+#define Z_NOMINAL_PULSES 17297UL
+/* One homing STEP period is HIGH_US + low + this, held on a fixed timeline so
+ * loop jitter cannot accumulate. 20 us is what the earlier free-running loop
+ * added (measured X and Y seeks), so a given setting keeps its tested speed. */
+#define PULSE_OVERHEAD_US 20UL
+#define PULSE_LATE_MAX_US 50UL /* later than this: re-anchor, never burst */
+/* Fault timeout for one seek; never shorter than twice the planned time. */
+#define HOME_SEEK_TIMEOUT_MS 30000UL
+#define Y_HOME_TRAVEL_ABS_MAX 100000UL
 #if X_HOMING_ENABLED && !X_LIMIT_PIN_VERIFIED
 #warning "X limit pin P2.7 is not marked verified; check wiring and board mapping"
 #endif
@@ -147,9 +198,8 @@
 /* X homing speeds, as the STEP low time. One pulse takes HIGH_US + low time, so
  * speed = 1000000 / (HIGH_US + low) pulses/s. Moves still ramp from
  * START_LOW_US. TMC2209 needs only about 100 ns for STEP high and low. */
-#define HOME_SEEK_LOW_US        1248UL  /* seek and back-off, 795 pulses/s; HSET SPEED */
-#define HOME_LATCH_LOW_US       2498UL  /* slow approach, 399 pulses/s; >= START_LOW_US; HSET LATCH */
-#define HOME_RETURN_LOW_US       832UL  /* return and HJOG cruise, 1188 pulses/s */
+#define HOME_SEEK_LOW_US        1134UL  /* fastest X seek; HSET SPEED */
+#define HOME_RETURN_LOW_US       628UL  /* fastest X return */
 #define HOME_SEEK_MIN_LOW_US     400UL  /* fastest value HSET SPEED accepts */
 #define HOME_DEBOUNCE_US        3000UL  /* switch must stay in a state this long (min 2 samples) */
 #define HOME_REST_SAMPLES        20U    /* 1 ms apart, taken before any motion */
@@ -160,20 +210,18 @@
 
 /* Seek is switch-triggered: X runs toward the switch until it trips.
  * EMERGENCY protection only, for a failed switch or wiring: homing faults if no
- * switch is seen after this many pulses (270 deg of the X output shaft; the
- * measured CENTER-to-switch distance is 8112 pulses, 106 deg), or after about
- * twice the time those pulses take. It is not a mechanical safe limit: a hard
- * stop may be reached first. Change at run time with HSET EMERG <n>. */
+ * switch is seen after this many pulses (270 deg of the X output shaft), or on
+ * the seek timeout. It is not a mechanical safe limit: a hard stop may be
+ * reached first. Change at run time with HSET EMERG <n>. */
 #ifndef HOME_EMERGENCY_PULSES
 #define HOME_EMERGENCY_PULSES   20610UL
 #endif
 /* Cap (one output revolution) for the emergency setting and any offset. */
 #define HOME_TRAVEL_ABS_MAX     X_PULSES_FRAC(1.0f)
 _Static_assert(HOME_EMERGENCY_PULSES <= 27480UL, "emergency limit above one revolution");
-/* Back-off / release search limit: 5 deg of output shaft. Small on purpose so
+/* Release limit on the return move: 5 deg of output shaft. Small on purpose so
  * a stuck or open switch fails after a short move. */
 #define HOME_RELEASE_MAX_PULSES X_PULSES_FRAC(72.0f)
-#define HOME_RELEASE_MARGIN_PULSES 40UL /* about 0.5 deg of run-up after release */
 #define HOME_CAL_JOG_MAX_PULSES X_PULSES_FRAC(36.0f)
 
 /* [CALIBRATE] Pulses CW (away from the switch) from the triggered switch position to the dosa
@@ -221,6 +269,12 @@ static volatile int guard_tripped;
 static int x_ref_valid;   /* 1 = X referenced by homing; open-loop counting since */
 static int32_t x_pos;     /* pulses, CW positive, 0 = switch trigger point */
 static int limit_gpio_ok;
+static int y_limit_gpio_ok;
+static int z_limit_gpio_ok;
+static int y_ref_valid;
+static uint32_t y_home_offset;
+static int y_home_offset_ok;
+static int y_startup_ready;
 #endif
 
 static void send_text(const char *s)
@@ -249,6 +303,7 @@ static void request_stop(void)
     stop_requested = 1;
 #if X_HOMING_ENABLED
     x_ref_valid = 0;
+    y_ref_valid = 0;
 #endif
 }
 
@@ -334,7 +389,6 @@ static uint32_t low_time(uint32_t i, uint32_t pulses, uint32_t cruise)
         return cruise + (start - cruise) * (i - (pulses - ramp)) / ramp;
     return cruise;
 }
-
 
 #if X_HOMING_ENABLED
 
@@ -465,7 +519,7 @@ static void x_pulse(int cw, uint32_t low_us)
     nominal_us += HIGH_US + low_us;
 }
 
-typedef enum { XM_UNTIL_ACTIVE, XM_UNTIL_RELEASED, XM_FIXED_WATCH } xmode_t;
+typedef enum { XM_UNTIL_ACTIVE, XM_FIXED_WATCH } xmode_t;
 typedef enum { MV_DONE = 0, MV_EVENT, MV_LIMIT, MV_TIMEOUT, MV_STOPPED, MV_NOISE } mv_t;
 
 static uint32_t home_glitches;
@@ -515,8 +569,7 @@ static const char *const mv_text[] = {
  *  XM_UNTIL_ACTIVE: no pulse is issued after the first active sample. With the
  *      motor stopped it settles, then must read active for the whole confirm
  *      window; otherwise it counts as a glitch and stepping resumes.
- *  XM_UNTIL_RELEASED: event = debounced release.
- *      Both: accel ramp only; MV_LIMIT if max_pulses is reached first.
+ *      Accel ramp only; MV_LIMIT if max_pulses is reached first.
  *  XM_FIXED_WATCH: exactly max_pulses with accel and decel ramps; event =
  *      switch active after it has been seen released (arming), so leaving
  *      the switch is allowed but running into it is not. */
@@ -552,8 +605,6 @@ static mv_t x_move(int cw, uint32_t max_pulses, uint32_t cruise,
                 if (++home_glitches > HOME_MAX_GLITCHES) { res = MV_NOISE; break; }
                 ramp = 0; /* restart the accel ramp from standstill */
             }
-        } else if (mode == XM_UNTIL_RELEASED) {
-            ev = !act;
         } else {
             if (!armed) {
                 if (!act) { if (++rel_run >= need) armed = 1; }
@@ -595,7 +646,7 @@ static mv_t x_move(int cw, uint32_t max_pulses, uint32_t cruise,
 typedef enum {
     HOME_OK = 0, HOME_E_STOPPED, HOME_E_CONFIG, HOME_E_ACTIVE_AT_START,
     HOME_E_UNSTABLE, HOME_E_TRAVEL, HOME_E_TIMEOUT, HOME_E_NOISE,
-    HOME_E_RELEASE, HOME_E_LATCH, HOME_E_CONFIRM, HOME_E_RETURN_HIT, HOME_E_BUSY
+    HOME_E_RELEASE, HOME_E_CONFIRM, HOME_E_RETURN_HIT, HOME_E_BUSY
 } home_result_t;
 
 static const char *const home_result_text[] = {
@@ -603,24 +654,28 @@ static const char *const home_result_text[] = {
     "SWITCH ACTIVE AT START (PRESSED, STUCK, SHORTED OR NC WIRE OPEN)",
     "SWITCH INPUT UNSTABLE AT REST (FLOATING OR NOISY)",
     "EMERGENCY LIMIT, SWITCH NOT DETECTED; CHECK SWITCH AND WIRING", "TIMEOUT", "TOO MANY SWITCH GLITCHES",
-    "SWITCH DID NOT RELEASE ON BACK-OFF", "SWITCH DID NOT RE-TRIGGER ON SLOW APPROACH",
-    "SWITCH CHANGED STATE AFTER STOP", "SWITCH ACTIVE AFTER OR DURING RETURN MOVE",
-    "HOMING ALREADY ACTIVE"
+    "SWITCH DID NOT RELEASE ON RETURN", "SWITCH CHANGED STATE AFTER STOP",
+    "SWITCH ACTIVE AFTER OR DURING RETURN MOVE", "HOMING ALREADY ACTIVE"
 };
 
 typedef enum {
-    HS_IDLE, HS_PRECHECK, HS_SEEK, HS_BACKOFF, HS_LATCH, HS_CONFIRM,
+    HS_IDLE, HS_PRECHECK, HS_SEEK, HS_CONFIRM,
     HS_RETURN, HS_DONE, HS_FAULT
 } home_state_t;
 
 static const char *const home_state_text[] = {
-    "IDLE", "PRECHECK", "SEEK", "BACKOFF", "LATCH", "CONFIRM", "RETURN", "DONE", "FAULT"
+    "IDLE", "PRECHECK", "SEEK", "CONFIRM", "RETURN", "DONE", "FAULT"
 };
 
 /* Run-time settings (RAM only; the #defines are the power-up values). */
 static uint32_t home_seek_us = HOME_SEEK_LOW_US;
-static uint32_t home_latch_us = HOME_LATCH_LOW_US;
+static uint32_t y_seek_us = Y_FAST_SEEK_LOW_US;
 static uint32_t home_return_us = HOME_RETURN_LOW_US;
+static uint32_t y_return_us = Y_HOME_RETURN_LOW_US;
+static uint32_t z_seek_us = Z_CAL_LOW_US;
+static uint32_t z_return_us = Z_CAL_LOW_US;
+static uint32_t home_timeout_ms = HOME_SEEK_TIMEOUT_MS;
+static uint32_t z_last_dist; /* 0 = not measured since reset */
 static uint32_t home_emergency = HOME_EMERGENCY_PULSES;
 static uint32_t home_offset = HOME_RETURN_OFFSET_PULSES;
 static int home_offset_ok = HOME_RETURN_OFFSET_CONFIRMED;
@@ -630,26 +685,26 @@ static home_result_t home_last = HOME_OK;
 static int home_busy;
 /* One-shot: successful startup homing can be reused by the next DOSA/SPIRAL. */
 static int startup_home_ready;
-static uint32_t home_n_return;
-static uint32_t home_n_seek, home_n_back, home_n_latch;
-static int32_t home_delta;
+static uint32_t home_n_seek;
 static int cal_active;
 static uint32_t cal_offset;
 
 /* ---- saved calibration ---------------------------------------------------- */
 /* Last 16 KB page of flash bank 0, excluded from the program by
- * max32690_cal.ld. The record is 16 bytes (one 128-bit flash write). The page is
- * erased before writing, so power loss during a save leaves no record (and
- * therefore no automatic motion), never a wrong one. */
+ * max32690_cal.ld. Version 2 stores both axis offsets in one 32-byte record.
+ * A version-1 X-only record is intentionally rejected: run PY once to calibrate
+ * and save BOTH axes before automatic startup homing is enabled. */
 #define CAL_FLASH_ADDR 0x102FC000UL
 #define CAL_MAGIC      0x4C414358UL /* "XCAL" */
-#define CAL_VERSION    1UL
-/* 1 = with a valid record, home X after every reset, then wait for a command. */
+#define CAL_VERSION    2UL
 #ifndef AUTO_HOME_ON_BOOT
 #define AUTO_HOME_ON_BOOT 1
 #endif
 
-typedef struct { uint32_t magic, version, offset, crc; } cal_record_t;
+typedef struct {
+    uint32_t magic, version, x_offset, y_offset, crc;
+    uint32_t reserved[3]; /* 32-byte aligned record; reserved words are zero. */
+} cal_record_t;
 typedef enum { CAL_VALID, CAL_NOT_FOUND, CAL_BAD_VERSION, CAL_BAD_CRC, CAL_BAD_VALUE } cal_state_t;
 
 static const char *const cal_state_text[] = {
@@ -667,20 +722,21 @@ static uint32_t crc32(const void *data, size_t len)
     return ~c;
 }
 
-static cal_state_t cal_load(uint32_t *offset)
+static cal_state_t cal_load(uint32_t *x_offset, uint32_t *y_offset)
 {
     cal_record_t r;
     MXC_FLC_Read(CAL_FLASH_ADDR, &r, sizeof(r));
     if (r.magic != CAL_MAGIC) return CAL_NOT_FOUND;
     if (r.version != CAL_VERSION) return CAL_BAD_VERSION;
     if (r.crc != crc32(&r, offsetof(cal_record_t, crc))) return CAL_BAD_CRC;
-    if (r.offset == 0 || r.offset > HOME_TRAVEL_ABS_MAX) return CAL_BAD_VALUE;
-    *offset = r.offset;
+    if (r.x_offset == 0 || r.x_offset > HOME_TRAVEL_ABS_MAX ||
+        r.y_offset == 0 || r.y_offset > Y_HOME_TRAVEL_ABS_MAX) return CAL_BAD_VALUE;
+    *x_offset = r.x_offset;
+    *y_offset = r.y_offset;
     return CAL_VALID;
 }
 
-/* Erase the page and, unless rec is NULL, write it. Interrupt handlers and the
- * instruction cache must not run from flash meanwhile. Motors are idle here. */
+/* Erase the reserved page and write the complete dual-axis record. */
 static int cal_flash(cal_record_t *rec)
 {
     __disable_irq();
@@ -693,28 +749,35 @@ static int cal_flash(cal_record_t *rec)
     return err == E_NO_ERROR;
 }
 
-static void cal_save(uint32_t offset)
+static int cal_save(uint32_t x_offset, uint32_t y_offset)
 {
-    uint32_t stored = 0;
-    if (cal_load(&stored) == CAL_VALID && stored == offset) {
-        send_text("CALIBRATION ALREADY SAVED; NO FLASH WRITE\r\n");
-        return;
+    uint32_t sx = 0, sy = 0;
+    if (cal_load(&sx, &sy) == CAL_VALID && sx == x_offset && sy == y_offset) {
+        send_text("BOTH AXIS CALIBRATIONS ALREADY SAVED; NO FLASH WRITE\r\n");
+        return 1;
     }
-    cal_record_t r = { CAL_MAGIC, CAL_VERSION, offset, 0 };
+    cal_record_t r = { CAL_MAGIC, CAL_VERSION, x_offset, y_offset, 0, {0, 0, 0} };
     r.crc = crc32(&r, offsetof(cal_record_t, crc));
-    stored = 0;
-    if (cal_flash(&r) && cal_load(&stored) == CAL_VALID && stored == offset)
-        send_text("CALIBRATION SAVED TO FLASH AND VERIFIED\r\n");
-    else
-        send_text("ERR CALIBRATION SAVE FAILED; VALUE IS IN RAM ONLY\r\n");
+    sx = sy = 0;
+    if (cal_flash(&r) && cal_load(&sx, &sy) == CAL_VALID &&
+        sx == x_offset && sy == y_offset)
+        send_text("X AND Y CALIBRATIONS SAVED TO FLASH AND VERIFIED\r\n");
+    else {
+        send_text("ERR FLASH SAVE/VERIFY FAILED; CALIBRATIONS REMAIN RAM ONLY\r\n");
+        return 0;
+    }
+    return 1;
 }
 
 static void cmd_calclear(void)
 {
-    uint32_t stored = 0;
+    uint32_t sx = 0, sy = 0;
     home_offset_ok = 0;
-    if (cal_flash(NULL) && cal_load(&stored) == CAL_NOT_FOUND)
-        send_text("SAVED CALIBRATION CLEARED; NO AUTOMATIC START\r\n");
+    y_home_offset_ok = 0;
+    startup_home_ready = 0;
+    y_startup_ready = 0;
+    if (cal_flash(NULL) && cal_load(&sx, &sy) == CAL_NOT_FOUND)
+        send_text("SAVED X/Y CALIBRATIONS CLEARED; RUN PY\r\n");
     else
         send_text("ERR CALIBRATION CLEAR FAILED\r\n");
 }
@@ -729,37 +792,14 @@ static home_result_t home_map(mv_t m, home_result_t dflt)
     }
 }
 
-/* Leave the switch and travel exactly `dist` pulses in total. The switch must
- * release within HOME_RELEASE_MAX_PULSES, otherwise the move is aborted. */
-static home_result_t home_return(uint32_t dist)
+static home_result_t home_sequence(void)
 {
-    const uint32_t rel_max = dist < HOME_RELEASE_MAX_PULSES ? dist : HOME_RELEASE_MAX_PULSES;
-        uint32_t n = 0, n2 = 0;
-
-    home_n_return = 0;
-    mv_t m = x_move(!X_HOME_CW, rel_max, home_seek_us, XM_UNTIL_RELEASED, &n);
-    home_n_return = n;
-    if (m != MV_EVENT) return home_map(m, HOME_E_RELEASE);
-    if (dist > n) {
-        m = x_move(!X_HOME_CW, dist - n, home_return_us, XM_FIXED_WATCH, &n2);
-        home_n_return += n2;
-        if (m != MV_DONE) return home_map(m, HOME_E_RETURN_HIT);
-    }
-    if (!home_wait_ms(HOME_SETTLE_MS)) return HOME_E_STOPPED;
-    int w = limit_window(HOME_CONFIRM_SAMPLES);
-    if (w == -2) return HOME_E_STOPPED;
-    return w == 0 ? HOME_OK : HOME_E_RETURN_HIT;
-}
-
-static home_result_t home_sequence(int do_return)
-{
-    uint32_t n = 0, n2 = 0;
+    uint32_t n = 0;
     mv_t m;
     int w;
 
     home_state = HS_PRECHECK;
     if (!limit_gpio_ok || home_seek_us < HOME_SEEK_MIN_LOW_US || home_seek_us > MAX_LOW_US ||
-        home_latch_us < START_LOW_US || home_latch_us > MAX_LOW_US ||
         home_return_us < MIN_LOW_US || home_return_us > MAX_LOW_US ||
         home_emergency == 0 || home_emergency > HOME_TRAVEL_ABS_MAX ||
         home_offset > HOME_TRAVEL_ABS_MAX)
@@ -782,56 +822,21 @@ static home_result_t home_sequence(int do_return)
     if (w == -2) return HOME_E_STOPPED;
     if (w != 1) return HOME_E_CONFIRM;
 
-    send_text(X_HOME_CW ? "LIMIT SWITCH ACTIVATED\r\nBACKING OFF CCW\r\n"
-                        : "LIMIT SWITCH ACTIVATED\r\nBACKING OFF CW\r\n");
-    home_state = HS_BACKOFF;
-    m = x_move(!X_HOME_CW, HOME_RELEASE_MAX_PULSES, home_seek_us, XM_UNTIL_RELEASED, &n);
-    if (m != MV_EVENT) return home_map(m, HOME_E_RELEASE);
-    m = x_move(!X_HOME_CW, HOME_RELEASE_MARGIN_PULSES, home_latch_us, XM_FIXED_WATCH, &n2);
-    if (m != MV_DONE) return home_map(m, HOME_E_RELEASE);
-    home_n_back = n + n2;
-
-    send_text("BACKOFF COMPLETED\r\n");
-    send_text(X_HOME_CW ? "SLOW LATCH CW\r\n" : "SLOW LATCH CCW\r\n");
-    home_state = HS_LATCH;
-    m = x_move(X_HOME_CW, home_n_back + 2 * HOME_RELEASE_MARGIN_PULSES + 16,
-               home_latch_us, XM_UNTIL_ACTIVE, &n);
-    home_n_latch = n;
-    if (m != MV_EVENT) return home_map(m, HOME_E_LATCH);
-    home_delta = (int32_t)home_n_latch - (int32_t)home_n_back;
-
-    home_state = HS_CONFIRM;
-    if (!home_wait_ms(HOME_SETTLE_MS)) return HOME_E_STOPPED;
-    w = limit_window(HOME_CONFIRM_SAMPLES);
-    if (w == -2) return HOME_E_STOPPED;
-    if (w != 1) return HOME_E_CONFIRM;
-
-    send_text("SLOW LATCH COMPLETED\r\n");
+    send_text("LIMIT SWITCH ACTIVATED\r\n");
     x_pos = 0;
     x_ref_valid = 1;
 
-    if (do_return && home_offset > 0) {
-        /* A large difference from the calibration means lost steps or a moved arm. */
-        send_fmt("HOME DISTANCE %lu CALIBRATED %lu\r\n",
-                 (unsigned long)(home_n_seek - home_n_back + home_n_latch),
-                 (unsigned long)home_offset);
-        send_text("RETURNING TO CALIBRATED POSITION\r\n");
-        home_state = HS_RETURN;
-        send_fmt("HOMING X: REFERENCE SET; RETURN %lu\r\n", (unsigned long)home_offset);
-        return home_return(home_offset);
-    }
     return HOME_OK;
 }
 
-static home_result_t home_x_axis(int do_return)
+static home_result_t home_x_axis(void)
 {
     if (home_busy) return HOME_E_BUSY;
     home_busy = 1;
     home_glitches = 0;
-    home_n_seek = home_n_back = home_n_latch = 0;
-    home_delta = 0;
+    home_n_seek = 0;
     x_ref_valid = 0;
-    home_result_t r = home_sequence(do_return);
+    home_result_t r = home_sequence();
     home_state = (r == HOME_OK) ? HS_DONE : HS_FAULT;
     home_last = r;
     if (r != HOME_OK) {
@@ -852,7 +857,7 @@ static void home_report(home_result_t r)
             send_text(X_HOME_CW ? "HINT CHECK WIRING; IF ON THE SWITCH USE MOVE X CCW TO LEAVE IT\r\n"
                                 : "HINT CHECK WIRING; IF ON THE SWITCH USE MOVE X CW TO LEAVE IT\r\n");
         if (!at_center)
-            send_text("X POSITION UNKNOWN; POSITION BY HAND AND SEND CENTER\r\n");
+            send_text("AXIS POSITION UNKNOWN; POSITION X AND Y BY HAND AND SEND CENTER\r\n");
     }
 }
 
@@ -860,28 +865,25 @@ static void home_report(home_result_t r)
 static int home_cycle_precheck(int with_batter)
 {
     if (!CYCLE_NEEDS_HOMING(with_batter)) return 1;
-    if (!limit_gpio_ok) {
-        send_text("ERR HOME LIMIT GPIO NOT READY; NO MOTION\r\n");
+    if (!limit_gpio_ok || !y_limit_gpio_ok) {
+        send_text("ERR X/Y HOME LIMIT GPIO NOT READY; NO MOTION\r\n");
         return 0;
     }
-    if (!home_offset_ok) {
-        send_text("ERR HOME RETURN OFFSET NOT CALIBRATED; SEND PY; NO MOTION\r\n");
+    if (!home_offset_ok || !y_home_offset_ok) {
+        send_text("ERR X/Y OFFSETS NOT CALIBRATED; SEND PY; NO MOTION\r\n");
         return 0;
     }
     return 1;
 }
 
+static int home_both_axes(void);
+
 static int home_before_cycle(int with_batter)
 {
     if (!CYCLE_NEEDS_HOMING(with_batter)) return 1;
-    send_text("HOMING X BEFORE CYCLE\r\n");
-    home_result_t r = home_x_axis(1);
-    if (r == HOME_OK) {
-        send_text("HOME OK; X AT START\r\n");
-        return 1;
-    }
-    home_report(r);
-    if (r != HOME_E_STOPPED) send_text("ERR CYCLE NOT STARTED; HOMING FAILED\r\n");
+    send_text("HOMING X, Y AND Z TOGETHER BEFORE CYCLE\r\n");
+    if (home_both_axes()) return 1;
+    send_text("ERR CYCLE NOT STARTED; XYZ HOMING FAILED\r\n");
     return 0;
 }
 
@@ -896,88 +898,641 @@ static void home_after_cycle(void)
     }
 }
 
-/* ---- commands ------------------------------------------------------------ */
+/* ---- Y-axis limit input and homing -------------------------------------- */
+static int y_limit_init(void)
+{
+    const mxc_gpio_cfg_t cfg = {
+        .port = Y_LIMIT_PORT, .mask = Y_LIMIT_PIN,
+        .func = MXC_GPIO_FUNC_IN, .pad = MXC_GPIO_PAD_PULL_UP,
+        .vssel = MXC_GPIO_VSSEL_VDDIOH, .drvstr = MXC_GPIO_DRVSTR_0
+    };
+    if (MXC_GPIO_Config(&cfg) != E_NO_ERROR) return 0;
+    Y_LIMIT_PORT->vssel |= Y_LIMIT_PIN;
+    return (Y_LIMIT_PORT->vssel & Y_LIMIT_PIN) == Y_LIMIT_PIN &&
+           (Y_LIMIT_PORT->inen & Y_LIMIT_PIN) == Y_LIMIT_PIN &&
+           (Y_LIMIT_PORT->outen & Y_LIMIT_PIN) == 0 &&
+           (Y_LIMIT_PORT->padctrl0 & Y_LIMIT_PIN) == Y_LIMIT_PIN &&
+           (Y_LIMIT_PORT->padctrl1 & Y_LIMIT_PIN) == 0;
+}
+
+static int y_limit_active(void)
+{
+    return (MXC_GPIO_InGet(Y_LIMIT_PORT, Y_LIMIT_PIN) != 0) == Y_LIMIT_ACTIVE_LEVEL;
+}
+
+static int z_limit_init(void)
+{
+    const mxc_gpio_cfg_t cfg = {
+        .port = Z_LIMIT_PORT, .mask = Z_LIMIT_PIN,
+        .func = MXC_GPIO_FUNC_IN, .pad = MXC_GPIO_PAD_PULL_UP,
+        .vssel = MXC_GPIO_VSSEL_VDDIOH, .drvstr = MXC_GPIO_DRVSTR_0
+    };
+    if (MXC_GPIO_Config(&cfg) != E_NO_ERROR) return 0;
+    Z_LIMIT_PORT->vssel |= Z_LIMIT_PIN;
+    return (Z_LIMIT_PORT->vssel & Z_LIMIT_PIN) == Z_LIMIT_PIN &&
+           (Z_LIMIT_PORT->inen & Z_LIMIT_PIN) == Z_LIMIT_PIN &&
+           (Z_LIMIT_PORT->outen & Z_LIMIT_PIN) == 0 &&
+           (Z_LIMIT_PORT->padctrl0 & Z_LIMIT_PIN) == Z_LIMIT_PIN &&
+           (Z_LIMIT_PORT->padctrl1 & Z_LIMIT_PIN) == 0;
+}
+
+static int z_limit_active(void)
+{
+    return (MXC_GPIO_InGet(Z_LIMIT_PORT, Z_LIMIT_PIN) != 0) == Z_LIMIT_ACTIVE_LEVEL;
+}
+
+/* Z calibration starts at the manually established center position. It seeks
+ * CCW until the NC switch opens, records every emitted step, then reverses by
+ * exactly that count. No normal travel target is imposed; timeout is a fault
+ * guard for a broken/disconnected switch. STOP is polled between pulses. */
+static int z_calibrate_from_center(void)
+{
+    uint32_t pulses = 0;
+    uint32_t elapsed_ms = 0;
+    unsigned stable = 0;
+    const uint32_t low_us = Z_CAL_LOW_US;
+
+    if (!z_limit_gpio_ok) {
+        send_text("Z CAL ERROR: P2.8 GPIO INIT FAILED\r\n");
+        return 0;
+    }
+    if (z_limit_active()) {
+        send_text("Z CAL ERROR: Z LIMIT ALREADY ACTIVE; MOVE ARM OFF SWITCH\r\n");
+        return 0;
+    }
+    stop_requested = 0;
+    MXC_GPIO_OutClr(MXC_GPIO2, Z_STEP);
+    if (Z_HOME_CW) MXC_GPIO_OutSet(MXC_GPIO2, Z_DIR);
+    else MXC_GPIO_OutClr(MXC_GPIO2, Z_DIR);
+    MXC_Delay(MXC_DELAY_USEC(DIR_SETUP_US));
+    send_text("Z CAL: SEEKING CCW; SEND STOP TO ABORT\r\n");
+
+    while (!stop_requested && elapsed_ms < Z_CAL_TIMEOUT_MS) {
+        poll_uart(1);
+        if (stop_requested) break;
+        if (z_limit_active()) {
+            MXC_Delay(MXC_DELAY_MSEC(1));
+            elapsed_ms++;
+            if (z_limit_active()) stable++;
+            else stable = 0;
+            if (stable >= 3) break;
+            continue; /* pause stepping while the contact settles */
+        }
+        stable = 0;
+        MXC_GPIO_OutSet(MXC_GPIO2, Z_STEP);
+        MXC_Delay(MXC_DELAY_USEC(HIGH_US));
+        MXC_GPIO_OutClr(MXC_GPIO2, Z_STEP);
+        MXC_Delay(MXC_DELAY_USEC(low_us));
+        pulses++;
+        elapsed_ms += (HIGH_US + low_us + 999UL) / 1000UL;
+    }
+    MXC_GPIO_OutClr(MXC_GPIO2, Z_STEP);
+    if (stop_requested) {
+        send_fmt("Z CAL STOPPED AFTER %lu PULSES; POSITION UNKNOWN\r\n", (unsigned long)pulses);
+        return 0;
+    }
+    if (elapsed_ms >= Z_CAL_TIMEOUT_MS || stable < 3 || pulses == 0) {
+        send_fmt("Z CAL FAILED: SWITCH NOT CONFIRMED; PULSES=%lu; POSITION UNKNOWN\r\n",
+                 (unsigned long)pulses);
+        return 0;
+    }
+
+    send_fmt("Z LIMIT DETECTED; MEASURED DISTANCE=%lu PULSES; RETURNING CW\r\n",
+             (unsigned long)pulses);
+    if (Z_HOME_CW) MXC_GPIO_OutClr(MXC_GPIO2, Z_DIR);
+    else MXC_GPIO_OutSet(MXC_GPIO2, Z_DIR);
+    MXC_Delay(MXC_DELAY_USEC(DIR_SETUP_US));
+    for (uint32_t i = 0; i < pulses; i++) {
+        poll_uart(1);
+        if (stop_requested) {
+            MXC_GPIO_OutClr(MXC_GPIO2, Z_STEP);
+            send_text("Z RETURN STOPPED; POSITION UNKNOWN\r\n");
+            return 0;
+        }
+        MXC_GPIO_OutSet(MXC_GPIO2, Z_STEP);
+        MXC_Delay(MXC_DELAY_USEC(HIGH_US));
+        MXC_GPIO_OutClr(MXC_GPIO2, Z_STEP);
+        MXC_Delay(MXC_DELAY_USEC(low_us));
+    }
+    MXC_GPIO_OutClr(MXC_GPIO2, Z_STEP);
+    if (z_limit_active()) {
+        send_text("Z CAL WARNING: LIMIT STILL ACTIVE AFTER RETURN; CHECK MECHANISM\r\n");
+        return 0;
+    }
+    send_fmt("Z CAL SUCCESS; CENTER RESTORED BY PULSE COUNT; Z OFFSET=%lu PULSES (RAM ONLY)\r\n",
+             (unsigned long)pulses);
+    return 1;
+}
+
+/* ---- simultaneous X/Y/Z homing ---------------------------------------------- */
+/* One polled loop times all three motors from TMR0; nothing inside it delays. Each
+ * axis keeps its own due time, pulse count, switch debounce and limits, so the
+ * STEP trains interleave and each can stop while the others run. Seek and
+ * return each start together. A switch is touched once: the axis stops on the
+ * first active sample and is filtered while standing still. Serial text is
+ * queued and sent only as the UART FIFO has room. Any error or STOP halts all. */
+typedef enum { AX_UNTIL, AX_FIXED } ax_mode_t;
+typedef enum { AP_STEP, AP_SETTLE, AP_CONFIRM, AP_DONE } ax_phase_t;
+
+typedef struct {
+    /* wiring and settings, fixed for one homing run */
+    const char *name;
+    mxc_gpio_regs_t *out, *sw;
+    uint32_t step, dir, sw_pin;
+    int sw_level, home_cw;
+    uint32_t seek_us, return_us, emergency, release_max, travel_max;
+    /* current move */
+    ax_mode_t mode;
+    ax_phase_t phase;
+    home_result_t err, limit_err;
+    int target, cw, armed, high, resume;
+    uint32_t max, cruise, need, n, ramp, run, samples, low, glitches;
+    uint64_t t0, budget, due, edge, next; /* next = scheduled following rise */
+    uint64_t hit_us; /* when the target switch state was first seen */
+    uint64_t done_us; /* completion timestamp for per-axis timing reports */
+    float accel;     /* 0 = the original 200-pulse ramp */
+    /* results */
+    uint32_t seek, dist;
+} ax_t;
+
+static char logbuf[1024];
+static unsigned log_head, log_tail;
+
+static void log_put(const char *fmt, ...)
+{
+    char line[96];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(line, sizeof(line), fmt, ap);
+    va_end(ap);
+    for (const char *p = line; *p; p++) {
+        const unsigned next = (log_head + 1) % sizeof(logbuf);
+        if (next == log_tail) break; /* full: drop text rather than stall motors */
+        logbuf[log_head] = *p;
+        log_head = next;
+    }
+}
+
+static void log_drain(void)
+{
+    while (log_tail != log_head && MXC_UART_GetTXFIFOAvailable(MXC_UART2) > 0) {
+        MXC_UART_WriteCharacterRaw(MXC_UART2, (uint8_t)logbuf[log_tail]);
+        log_tail = (log_tail + 1) % sizeof(logbuf);
+    }
+}
+
+/* Blocking; only while the motors are stopped. */
+static void log_flush(void)
+{
+    while (log_tail != log_head) {
+        MXC_UART_WriteCharacter(MXC_UART2, (uint8_t)logbuf[log_tail]);
+        log_tail = (log_tail + 1) % sizeof(logbuf);
+    }
+}
+
+static int ax_switch(const ax_t *a)
+{
+    return (MXC_GPIO_InGet(a->sw, a->sw_pin) != 0) == (a->sw_level != 0);
+}
+
+static void ax_start(ax_t *a, ax_mode_t mode, int cw, uint32_t max, uint32_t cruise)
+{
+    const uint32_t slow = cruise > START_LOW_US ? cruise : START_LOW_US;
+    a->mode = mode;
+    a->phase = AP_STEP;
+    a->err = HOME_OK;
+    a->cw = cw;
+    a->max = max;
+    a->cruise = cruise;
+    a->need = debounce_need(cruise);
+    a->n = a->ramp = a->run = a->samples = 0;
+    a->high = a->resume = 0;
+    a->budget = 2ULL * (max + 1ULL) * (HIGH_US + slow) + 1000000ULL;
+    MXC_GPIO_OutClr(a->out, a->step);
+    if (cw) MXC_GPIO_OutSet(a->out, a->dir);
+    else MXC_GPIO_OutClr(a->out, a->dir);
+    a->t0 = time_now_us();
+    a->due = a->t0 + DIR_SETUP_US;
+}
+
+/* Move until the switch reads `target`, at most max pulses. */
+static void ax_until(ax_t *a, int target, int cw, uint32_t max, uint32_t cruise, home_result_t err)
+{
+    a->target = target;
+    a->limit_err = err;
+    ax_start(a, AX_UNTIL, cw, max, cruise);
+}
+
+/* Move exactly `pulses` away from the switch. It must read released within
+ * release_max pulses (armed = 0) or from the start (armed = 1), and must not
+ * trip again afterwards. */
+static void ax_fixed(ax_t *a, uint32_t pulses, uint32_t cruise, int armed, home_result_t err)
+{
+    a->armed = armed;
+    a->limit_err = err;
+    ax_start(a, AX_FIXED, !a->home_cw, pulses, cruise);
+}
+
+/* Constant acceleration: v^2 = v0^2 + 2*a*n, never faster than cruise. */
+static uint32_t ramp_low_time(uint32_t n, uint32_t cruise, float accel)
+{
+    if (cruise >= START_LOW_US) return cruise;
+    const float v0 = 1000000.0f / (float)(HIGH_US + START_LOW_US);
+    const float v = sqrtf(v0 * v0 + 2.0f * accel * (float)n);
+    const uint32_t low = (uint32_t)(1000000.0f / v) - HIGH_US;
+    return low > cruise ? low : cruise;
+}
+
+/* Do whatever is due for one axis; never waits. */
+static void ax_service(ax_t *a, uint64_t now)
+{
+    if (a->phase == AP_DONE || a->err != HOME_OK) return;
+    if (now - a->t0 > a->budget) { a->err = HOME_E_TIMEOUT; return; }
+    if (a->high) {
+        if (now - a->edge >= HIGH_US) {
+            MXC_GPIO_OutClr(a->out, a->step);
+            a->high = 0;
+            /* Keep the timeline, but always leave at least half the low time. */
+            a->due = a->next > now + a->low / 2 ? a->next : now + a->low / 2;
+        }
+        return;
+    }
+    if (now < a->due) return;
+
+    const int act = ax_switch(a);
+    if (a->phase == AP_SETTLE) {
+        a->phase = AP_CONFIRM;
+        a->samples = 0;
+    }
+    if (a->phase == AP_CONFIRM) {
+        if (act == a->target) {
+            if (++a->samples >= HOME_CONFIRM_SAMPLES) a->phase = AP_DONE;
+            else a->due = now + 1000U;
+            return;
+        }
+        if (++a->glitches > HOME_MAX_GLITCHES) { a->err = HOME_E_NOISE; return; }
+        a->phase = AP_STEP;
+        a->ramp = 0;   /* restart the accel ramp from standstill */
+        a->resume = 1; /* step once before looking for the switch again */
+    }
+
+    uint32_t low;
+    if (a->mode == AX_UNTIL) {
+        if (!a->resume && act == a->target) { /* no further pulse */
+            a->phase = AP_SETTLE;
+            a->hit_us = now;
+            a->due = now + 1000UL * HOME_SETTLE_MS;
+            return;
+        }
+        a->resume = 0;
+        if (a->n >= a->max) { a->err = a->limit_err; return; }
+        low = a->accel > 0.0f ? ramp_low_time(a->ramp, a->cruise, a->accel)
+                              : accel_low_time(a->ramp, a->cruise);
+    } else {
+        if (!a->armed) {
+            if (!act) {
+                if (++a->run >= a->need) { a->armed = 1; a->run = 0; }
+            } else {
+                a->run = 0;
+            }
+            if (!a->armed && a->n >= a->release_max) { a->err = a->limit_err; return; }
+        } else if (act) {
+            if (++a->run >= a->need) { a->err = a->limit_err; return; }
+        } else {
+            a->run = 0;
+        }
+        if (a->n >= a->max) {
+            if (a->armed) a->phase = AP_DONE;
+            else a->err = a->limit_err;
+            return;
+        }
+        low = low_time(a->n, a->max, a->cruise);
+    }
+
+    MXC_GPIO_OutSet(a->out, a->step);
+    a->high = 1;
+    a->edge = now;
+    a->low = low;
+    a->next = (now - a->due > PULSE_LATE_MAX_US ? now : a->due) +
+              HIGH_US + low + PULSE_OVERHEAD_US;
+    a->n++;
+    a->ramp++;
+    at_center = 0;
+    if (a->out == MXC_GPIO0) x_track(a->cw);
+}
+
+/* Three-axis scheduler: independently services X, Y and Z STEP edges from
+ * the same timer loop. A completed axis remains stopped while the others run. */
+static home_result_t ax_run3(ax_t *x, ax_t *y, ax_t *z, const char *done_text)
+{
+    ax_t *const ax[3] = { x, y, z };
+    int reported[3] = { 0, 0, 0 };
+    home_result_t res = HOME_OK;
+    while (res == HOME_OK && (x->phase != AP_DONE || y->phase != AP_DONE || z->phase != AP_DONE)) {
+        poll_uart(1);
+        if (stop_requested) { res = HOME_E_STOPPED; break; }
+        const uint64_t now = time_now_us();
+        for (int i = 0; i < 3; i++) {
+            ax_service(ax[i], now);
+            if (ax[i]->err != HOME_OK) { res = ax[i]->err; break; }
+            if (ax[i]->phase == AP_DONE && !reported[i]) {
+                reported[i] = 1;
+                ax[i]->done_us = now;
+                log_put("%s: %s; MOTOR STOPPED AFTER %lu PULSES, SWITCH=%s\r\n", ax[i]->name,
+                        done_text, (unsigned long)ax[i]->n,
+                        ax_switch(ax[i]) ? "ACTIVE" : "RELEASED");
+                for (int j = 0; j < 3; j++)
+                    if (j != i && ax[j]->phase != AP_DONE)
+                        log_put("%s: STILL MOVING\r\n", ax[j]->name);
+            }
+        }
+        log_drain();
+    }
+    for (int i = 0; i < 3; i++) MXC_GPIO_OutClr(ax[i]->out, ax[i]->step);
+    log_flush();
+    if (res != HOME_OK && res != HOME_E_STOPPED) {
+        for (int i = 0; i < 3; i++) if (ax[i]->err != HOME_OK)
+            send_fmt("%s: ERR %s AFTER %lu PULSES, SWITCH=%s\r\n", ax[i]->name,
+                     home_result_text[ax[i]->err], (unsigned long)ax[i]->n,
+                     ax_switch(ax[i]) ? "ACTIVE" : "RELEASED");
+    }
+    return res;
+}
+
+/* All three switches must read `expect` for `samples` readings 1 ms apart. */
+static home_result_t all_window(ax_t *const ax[3], int expect, uint32_t samples,
+                                home_result_t wrong)
+{
+    int first[3], same[3] = { 1, 1, 1 };
+    for (int i = 0; i < 3; i++) first[i] = ax_switch(ax[i]);
+    for (uint32_t k = 1; k < samples; k++) {
+        if (!home_wait_ms(1)) return HOME_E_STOPPED;
+        for (int i = 0; i < 3; i++)
+            if (ax_switch(ax[i]) != first[i]) same[i] = 0;
+    }
+    home_result_t r = HOME_OK;
+    for (int i = 0; i < 3; i++) {
+        if (same[i] && first[i] == expect) continue;
+        send_fmt("%s: SWITCH NOT RELEASED AND STABLE\r\n", ax[i]->name);
+        if (r != HOME_E_UNSTABLE) r = same[i] ? wrong : HOME_E_UNSTABLE;
+    }
+    return r;
+}
+
+/* ---- speed planner -------------------------------------------------------- */
+/* Time for `pulses` with the same ramp the scheduler uses: phase 0 = seek
+ * (acceleration only), phase 1 = return (accel and decel). */
+static uint64_t plan_time_us(const ax_t *a, int phase, uint32_t pulses, uint32_t cruise)
+{
+    uint64_t t = 0;
+    for (uint32_t n = 0; n < pulses; n++) {
+        const uint32_t low = phase ? low_time(n, pulses, cruise)
+                           : a->accel > 0.0f ? ramp_low_time(n, cruise, a->accel)
+                                             : accel_low_time(n, cruise);
+        t += HIGH_US + low + PULSE_OVERHEAD_US;
+    }
+    return t;
+}
+
+/* Cruise low time, not faster than `fastest`, whose time is nearest to T. */
+static uint32_t plan_cruise(const ax_t *a, int phase, uint32_t pulses, uint32_t fastest,
+                            uint64_t T)
+{
+    uint32_t lo = fastest, hi = MAX_LOW_US;
+    while (lo < hi) {
+        poll_uart(1); /* keep STOP responsive */
+        const uint32_t mid = (lo + hi) / 2;
+        if (plan_time_us(a, phase, pulses, mid) < T) lo = mid + 1;
+        else hi = mid;
+    }
+    if (lo > fastest && plan_time_us(a, phase, pulses, lo) - T >
+                        T - plan_time_us(a, phase, pulses, lo - 1))
+        lo--;
+    return lo;
+}
+
+/* The axis that needs longest at its fastest speed sets the common time; the
+ * others are slowed to match. cruise[] holds the fastest values on entry. */
+static uint64_t plan_sync(ax_t *const ax[3], int phase, const uint32_t pulses[3],
+                          uint32_t cruise[3])
+{
+    uint64_t T = 0;
+    for (int i = 0; i < 3; i++) {
+        const uint64_t t = plan_time_us(ax[i], phase, pulses[i], cruise[i]);
+        if (t > T) T = t;
+    }
+    for (int i = 0; i < 3; i++)
+        cruise[i] = plan_cruise(ax[i], phase, pulses[i], cruise[i], T);
+    send_fmt("%s PLAN %lu MS; LOW_US X=%lu Y=%lu Z=%lu\r\n", phase ? "RETURN" : "SEEK",
+             (unsigned long)(T / 1000U), (unsigned long)cruise[0], (unsigned long)cruise[1],
+             (unsigned long)cruise[2]);
+    return T;
+}
+
+/* Report the times measured with TMR0 from each common start. */
+static void sync_report(ax_t *const ax[3], int phase)
+{
+    const char *const what = phase ? "RETURN" : "SEEK";
+    uint32_t ms[3], first = UINT32_MAX, last = 0;
+    for (int i = 0; i < 3; i++) {
+        const ax_t *a = ax[i];
+        const uint64_t us = (phase ? a->done_us : a->hit_us) - a->t0;
+        ms[i] = (uint32_t)(us / 1000U);
+        if (ms[i] < first) first = ms[i];
+        if (ms[i] > last) last = ms[i];
+        send_fmt("%s %s: PULSES=%lu TIME_MS=%lu AVG=%lu STEPS/SEC\r\n", a->name, what,
+                 (unsigned long)a->n, (unsigned long)ms[i],
+                 (unsigned long)(ms[i] ? (uint64_t)a->n * 1000U / ms[i] : 0));
+    }
+    send_fmt("%s TIME: X=%lu MS; Y=%lu MS; Z=%lu MS; ARRIVAL DIFFERENCE=%lu MS\r\n", what,
+             (unsigned long)ms[0], (unsigned long)ms[1], (unsigned long)ms[2],
+             (unsigned long)(last - first));
+}
+
+static home_result_t dual_sequence(ax_t *x, ax_t *y, ax_t *z, int calibrating)
+{
+    ax_t *const ax[3] = { x, y, z };
+    home_result_t r;
+
+    home_state = HS_PRECHECK;
+    if (!limit_gpio_ok || !y_limit_gpio_ok || !z_limit_gpio_ok || !timer_hw_ok ||
+        home_seek_us < HOME_SEEK_MIN_LOW_US || home_seek_us > MAX_LOW_US ||
+        home_emergency == 0 || home_emergency > HOME_TRAVEL_ABS_MAX ||
+        y_return_us < MIN_LOW_US || y_return_us > MAX_LOW_US ||
+        (!calibrating && (!home_offset_ok || !y_home_offset_ok || !home_offset || !y_home_offset)))
+        return HOME_E_CONFIG;
+    r = all_window(ax, 0, HOME_REST_SAMPLES, HOME_E_ACTIVE_AT_START);
+    if (r != HOME_OK) return r;
+
+    y->accel = Y_SEEK_ACCEL;
+    const uint32_t travel[3] = {
+        home_offset_ok && home_offset ? home_offset : X_NOMINAL_PULSES,
+        y_home_offset_ok && y_home_offset ? y_home_offset : Y_NOMINAL_PULSES,
+        z_last_dist ? z_last_dist : Z_NOMINAL_PULSES
+    };
+    uint32_t cruise[3] = { x->seek_us, y->seek_us, z->seek_us };
+    const uint64_t T = plan_sync(ax, 0, travel, cruise);
+    if (stop_requested) return HOME_E_STOPPED;
+    uint64_t budget = 1000ULL * home_timeout_ms;
+    if (budget < 2 * T) budget = 2 * T;
+
+    home_state = HS_SEEK;
+    send_text("X/Y/Z: SEEK CCW TOGETHER\r\n");
+    for (int i = 0; i < 3; i++) {
+        ax_until(ax[i], 1, ax[i]->home_cw, ax[i]->emergency, cruise[i], HOME_E_TRAVEL);
+        ax[i]->budget = budget;
+    }
+    /* One common time origin for the measured arrival times. */
+    for (int i = 1; i < 3; i++) { ax[i]->t0 = x->t0; ax[i]->due = x->due; }
+    r = ax_run3(x, y, z, "LIMIT DETECTED");
+    for (int i = 0; i < 3; i++) ax[i]->seek = ax[i]->dist = ax[i]->n;
+    if (r != HOME_OK) return r;
+    send_text("ALL LIMITS DETECTED\r\n");
+    sync_report(ax, 0);
+
+    /* The single contact is the reference: seek count = start-to-switch. */
+    x_pos = 0;
+    x_ref_valid = 1;
+    y_ref_valid = 1;
+    for (int i = 0; i < 3; i++)
+        if (ax[i]->dist == 0 || ax[i]->dist > ax[i]->travel_max) return HOME_E_CONFIG;
+    if (calibrating) {
+        send_fmt("X CALIBRATED DISTANCE: %lu PULSES\r\n", (unsigned long)x->dist);
+        send_fmt("Y CALIBRATED START-TO-SWITCH DISTANCE: %lu PULSES\r\n", (unsigned long)y->dist);
+    } else {
+        /* A large difference from the calibration means lost steps or a moved axis. */
+        send_fmt("X DISTANCE %lu CALIBRATED %lu\r\n", (unsigned long)x->dist,
+                 (unsigned long)home_offset);
+        send_fmt("Y DISTANCE %lu CALIBRATED %lu\r\n", (unsigned long)y->dist,
+                 (unsigned long)y_home_offset);
+    }
+    send_fmt("Z CALIBRATED DISTANCE: %lu PULSES\r\n", (unsigned long)z->dist);
+
+    const uint32_t back[3] = {
+        calibrating ? x->dist : home_offset,
+        calibrating ? y->dist : y_home_offset,
+        z->dist
+    };
+    cruise[0] = x->return_us;
+    cruise[1] = y->return_us;
+    cruise[2] = z->return_us;
+    (void)plan_sync(ax, 1, back, cruise);
+    if (!home_wait_ms(HOME_SETTLE_MS)) return HOME_E_STOPPED;
+
+    home_state = HS_RETURN;
+    send_text("X/Y/Z: RETURNING TO CENTER TOGETHER\r\n");
+    /* armed = 0: each switch is still pressed and must release early on. */
+    for (int i = 0; i < 3; i++) ax_fixed(ax[i], back[i], cruise[i], 0, HOME_E_RETURN_HIT);
+    for (int i = 0; i < 3; i++) if (ax[i]->release_max > back[i]) ax[i]->release_max = back[i];
+    for (int i = 1; i < 3; i++) { ax[i]->t0 = x->t0; ax[i]->due = x->due; }
+    r = ax_run3(x, y, z, "RETURN COMPLETE");
+    if (r != HOME_OK) return r;
+    sync_report(ax, 1);
+    if (!home_wait_ms(HOME_SETTLE_MS)) return HOME_E_STOPPED;
+    r = all_window(ax, 0, HOME_CONFIRM_SAMPLES, HOME_E_RETURN_HIT);
+    if (r == HOME_OK) z_last_dist = z->dist;
+    return r;
+}
+
+/* calibrating: take the measured start-to-switch distances as the new
+ * X/Y offsets. Otherwise return X/Y by the saved offsets. 1 = all at the start. */
+static int home_dual(int calibrating)
+{
+    ax_t x = {
+        .name = "X", .out = MXC_GPIO0, .step = X_STEP, .dir = X_DIR,
+        .sw = X_LIMIT_PORT, .sw_pin = X_LIMIT_PIN, .sw_level = X_LIMIT_ACTIVE_LEVEL,
+        .home_cw = X_HOME_CW, .seek_us = home_seek_us,
+        .return_us = home_return_us, .emergency = home_emergency,
+        .release_max = HOME_RELEASE_MAX_PULSES, .travel_max = HOME_TRAVEL_ABS_MAX
+    };
+    ax_t y = {
+        .name = "Y", .out = MXC_GPIO2, .step = Y_STEP, .dir = Y_DIR,
+        .sw = Y_LIMIT_PORT, .sw_pin = Y_LIMIT_PIN, .sw_level = Y_LIMIT_ACTIVE_LEVEL,
+        .home_cw = Y_HOME_CW, .seek_us = y_seek_us,
+        .return_us = y_return_us, .emergency = Y_HOME_EMERGENCY_PULSES,
+        .release_max = Y_HOME_RELEASE_MAX_PULSES, .travel_max = Y_HOME_TRAVEL_ABS_MAX
+    };
+    ax_t z = {
+        .name = "Z", .out = MXC_GPIO2, .step = Z_STEP, .dir = Z_DIR,
+        .sw = Z_LIMIT_PORT, .sw_pin = Z_LIMIT_PIN, .sw_level = Z_LIMIT_ACTIVE_LEVEL,
+        .home_cw = Z_HOME_CW, .seek_us = z_seek_us,
+        .return_us = z_return_us, .emergency = Z_HOME_EMERGENCY_PULSES,
+        .release_max = Z_HOME_RELEASE_MAX_PULSES, .travel_max = Z_HOME_EMERGENCY_PULSES
+    };
+
+    if (home_busy) return 0;
+    home_busy = 1;
+    x_ref_valid = 0;
+    y_ref_valid = 0;
+    send_text(calibrating ? "DUAL-AXIS CALIBRATION STARTED\r\n" : "DUAL-AXIS HOMING STARTED\r\n");
+    const home_result_t r = dual_sequence(&x, &y, &z, calibrating);
+    home_n_seek = x.seek;
+    home_glitches = x.glitches;
+    home_last = r;
+    home_state = (r == HOME_OK) ? HS_DONE : HS_FAULT;
+    home_busy = 0;
+
+    if (r != HOME_OK) {
+        x_ref_valid = 0;
+        y_ref_valid = 0;
+        home_offset_ok = 0;   /* DOSA/SPIRAL stay blocked until PY or reboot */
+        y_home_offset_ok = 0;
+        home_report(r);
+        return 0;
+    }
+    if (calibrating) {
+        home_offset = x.dist;
+        y_home_offset = y.dist;
+        home_offset_ok = y_home_offset_ok = 1;
+    }
+    at_center = 1; /* all back at the start by pulse count (open loop) */
+    send_text("XYZ HOMING SUCCESS\r\nALL THREE AXES AT DOSA START POSITION\r\n");
+    return 1;
+}
+
+static int home_both_axes(void)
+{
+    return home_dual(0);
+}
+
 static void cmd_home(void)
 {
     stop_requested = 0;
-    send_text("HOME START\r\n");
-    home_result_t r = home_x_axis(1);
-    if (r == HOME_OK) {
-        send_fmt("HOME OK; X REFERENCED; POS %ld\r\n", (long)x_pos);
-        if (!home_offset_ok) send_text("NOTE RETURN OFFSET NOT CALIBRATED; DOSA/SPIRAL DISABLED\r\n");
-    } else {
-        home_report(r);
+    startup_home_ready = 0;
+    y_startup_ready = 0;
+    if (!home_offset_ok || !y_home_offset_ok) {
+        send_text("ERR BOTH AXIS OFFSETS REQUIRED; RUN PY\r\n");
+        return;
     }
+    if (home_both_axes()) send_text("HOME OK; X, Y AND Z AT ORIGINAL START\r\n");
+    else send_text("ERR DUAL-AXIS HOMING FAILED; DOSA DISABLED\r\n");
 }
 
 /* PY: any earlier calibration is discarded first, so DOSA/SPIRAL stay blocked
  * unless this run succeeds completely. */
 static void cmd_py(void)
 {
-    home_result_t r = HOME_E_CONFIG;
-
     stop_requested = 0;
     startup_home_ready = 0;
+    y_startup_ready = 0;
     cal_active = 0;
     home_offset_ok = 0;
+    y_home_offset_ok = 0;
     x_ref_valid = 0;
-    home_glitches = 0;
-    home_n_seek = home_n_back = home_n_latch = home_n_return = 0;
-    home_delta = 0;
-    send_text("PY CALIBRATION START\r\n");
-
+    y_ref_valid = 0;
     if (!at_center) {
-        send_text("ERR PY ARM NOT AT START; POSITION BY HAND AND SEND CENTER\r\n");
-        send_text("PY CALIBRATION FAILED\r\n");
+        send_text("ERR ARM NOT AT ORIGINAL START POSE; POSITION BOTH AXES BY HAND AND SEND CENTER\r\n");
         return;
     }
-    if (!limit_gpio_ok) {
-        send_text("ERR PY LIMIT GPIO NOT READY\r\nPY CALIBRATION FAILED\r\n");
+    if (!home_dual(1)) {
+        send_text("DUAL-AXIS CALIBRATION FAILED; DOSA DISABLED; CHECK POSITION BEFORE RETRY\r\n");
         return;
     }
-    int w = limit_window(HOME_REST_SAMPLES);
-    if (w == -2) {
-        send_text("STOPPED\r\nPY CALIBRATION FAILED\r\n");
-        return;
-    }
-    send_fmt("INITIAL SWITCH STATE: %s\r\n",
-             w == 0 ? "RELEASED" : w == 1 ? "ACTIVE" : "UNSTABLE");
-
-    home_busy = 1;
-    if (w == 0) {
-        send_text("X MOVING TOWARDS LIMIT SWITCH\r\n");
-        r = home_sequence(0); /* seek, back off, slow latch */
-    } else {
-        r = w == 1 ? HOME_E_ACTIVE_AT_START : HOME_E_UNSTABLE;
-    }
-
-    if (r == HOME_OK) {
-        /* Start -> latch point, the same zero that DOSA/SPIRAL home to. */
-        const uint32_t dist = home_n_seek - home_n_back + home_n_latch;
-        send_fmt("CALIBRATED PULSES: %lu\r\n", (unsigned long)dist);
-        send_text("RETURNING TO ORIGINAL POSITION\r\n");
-        home_state = HS_RETURN;
-        r = home_return(dist);
-        send_fmt("RETURN PULSES: %lu\r\n", (unsigned long)home_n_return);
-        if (r == HOME_OK) {
-            home_offset = dist;
-            home_offset_ok = 1;
-            at_center = 1; /* back at the start by pulse count (open loop) */
-        }
-    }
-
-    home_state = (r == HOME_OK) ? HS_DONE : HS_FAULT;
-    home_last = r;
-    home_busy = 0;
-    if (r == HOME_OK) {
-        send_text("RETURN COMPLETED\r\n");
-        cal_save(home_offset);
-        send_text("PY CALIBRATION SUCCESS\r\n");
-    } else {
-        x_ref_valid = 0;
-        home_report(r);
-        send_text("PY CALIBRATION FAILED\r\n");
-    }
+    if (cal_save(home_offset, y_home_offset))
+        send_text("DUAL-AXIS CALIBRATION SUCCESS; BOTH OFFSETS PERSISTED\r\n");
+    else
+        send_text("DUAL-AXIS CALIBRATION WORKED IN RAM ONLY; DO NOT RESET; FLASH SAVE FAILED\r\n");
+    send_text("XYZ CALIBRATION SUCCESS; ALL THREE AXES RETURNED TO CENTER\r\n");
 }
 
 static void cmd_hstat(void)
@@ -992,18 +1547,29 @@ static void cmd_hstat(void)
     const int raw = MXC_GPIO_InGet(X_LIMIT_PORT, X_LIMIT_PIN) != 0; /* pin level */
     send_fmt("HOME RAW GPIO=%d SWITCH=%s\r\n", raw,
              raw == X_LIMIT_ACTIVE_LEVEL ? "ACTIVE" : "RELEASED");
-    send_fmt("HOME CFG SEEK_US=%lu LATCH_US=%lu EMERG=%lu OFFSET=%lu OFFSET_OK=%s\r\n",
-             (unsigned long)home_seek_us, (unsigned long)home_latch_us,
-             (unsigned long)home_emergency, (unsigned long)home_offset,
-             home_offset_ok ? "YES" : "NO");
-    send_fmt("HOME LAST SEEK=%lu BACK=%lu LATCH=%lu DELTA=%ld GLITCH=%lu TIMER=%s\r\n",
-             (unsigned long)home_n_seek, (unsigned long)home_n_back,
-             (unsigned long)home_n_latch, (long)home_delta, (unsigned long)home_glitches,
-             timer_hw_ok ? "TMR0" : "NOMINAL");
-    uint32_t saved = 0;
-    const cal_state_t c = cal_load(&saved);
-    send_fmt("HOME STORE=%s SAVED_OFFSET=%lu ADDR=0x%08lX AUTO_HOME=%s\r\n", cal_state_text[c],
-             (unsigned long)saved, (unsigned long)CAL_FLASH_ADDR, AUTO_HOME_ON_BOOT ? "ON" : "OFF");
+    send_fmt("HOME CFG SEEK_US=%lu EMERG=%lu OFFSET=%lu OFFSET_OK=%s TIMEOUT_MS=%lu\r\n",
+             (unsigned long)home_seek_us, (unsigned long)home_emergency,
+             (unsigned long)home_offset, home_offset_ok ? "YES" : "NO",
+             (unsigned long)home_timeout_ms);
+    send_fmt("HOME LAST SEEK=%lu GLITCH=%lu TIMER=%s\r\n", (unsigned long)home_n_seek,
+             (unsigned long)home_glitches, timer_hw_ok ? "TMR0" : "NOMINAL");
+    uint32_t saved_x = 0, saved_y = 0;
+    const cal_state_t c = cal_load(&saved_x, &saved_y);
+    send_fmt("FLASH=%s X_OFFSET=%lu Y_OFFSET=%lu ADDR=0x%08lX AUTO_HOME=%s\r\n",
+             cal_state_text[c], (unsigned long)saved_x, (unsigned long)saved_y,
+             (unsigned long)CAL_FLASH_ADDR, AUTO_HOME_ON_BOOT ? "ON" : "OFF");
+    send_fmt("Y SWITCH=%s PIN=%s GPIO=%s HOME_DIR=CCW Y_OFFSET_OK=%s\r\n",
+             y_limit_active() ? "ACTIVE" : "RELEASED", Y_LIMIT_PIN_NAME,
+             y_limit_gpio_ok ? "OK" : "FAILED", y_home_offset_ok ? "YES" : "NO");
+    send_fmt("Y FAST_SEEK_US=%lu (%lu STEPS/SEC) Y_RETURN_US=%lu (%lu STEPS/SEC)\r\n",
+             (unsigned long)y_seek_us,
+             (unsigned long)(1000000UL / (HIGH_US + y_seek_us)),
+             (unsigned long)y_return_us,
+             (unsigned long)(1000000UL / (HIGH_US + y_return_us)));
+    send_fmt("Z SWITCH=%s PIN=%s GPIO=%s SEEK_US=%lu RETURN_US=%lu LAST_DIST=%lu\r\n",
+             z_limit_active() ? "ACTIVE" : "RELEASED", Z_LIMIT_PIN_NAME,
+             z_limit_gpio_ok ? "OK" : "FAILED", (unsigned long)z_seek_us,
+             (unsigned long)z_return_us, (unsigned long)z_last_dist);
 }
 
 static void cmd_hcal(void)
@@ -1011,7 +1577,7 @@ static void cmd_hcal(void)
     stop_requested = 0;
     cal_active = 0;
     send_text("HCAL START\r\n");
-    home_result_t r = home_x_axis(0);
+    home_result_t r = home_x_axis();
     if (r == HOME_OK) {
         cal_active = 1;
         cal_offset = 0;
@@ -1035,7 +1601,7 @@ static void cmd_haccept(void)
              (unsigned long)home_offset);
 }
 
-/* HJOG CW|CCW <pulses> and HSET SPEED|LATCH|EMERG|OFFSET <value>. */
+/* HJOG CW|CCW <pulses> and HSET (see the header). */
 static void cmd_hargs(const char *cmd)
 {
     char word[10], extra;
@@ -1069,8 +1635,16 @@ static void cmd_hargs(const char *cmd)
     if (sscanf(cmd, "HSET %9s %lu %c", word, &v, &extra) == 2) {
         if (!strcmp(word, "SPEED") && v >= HOME_SEEK_MIN_LOW_US && v <= MAX_LOW_US) {
             home_seek_us = v;
-        } else if (!strcmp(word, "LATCH") && v >= START_LOW_US && v <= MAX_LOW_US) {
-            home_latch_us = v;
+        } else if (!strcmp(word, "YSEEK") && v >= Y_FAST_SEEK_MIN_LOW_US && v <= MAX_LOW_US) {
+            y_seek_us = v;
+        } else if (!strcmp(word, "YRETURN") && v >= MIN_LOW_US && v <= MAX_LOW_US) {
+            y_return_us = v;
+        } else if (!strcmp(word, "ZSEEK") && v >= Z_SEEK_MIN_LOW_US && v <= MAX_LOW_US) {
+            z_seek_us = v;
+        } else if (!strcmp(word, "ZRETURN") && v >= Z_SEEK_MIN_LOW_US && v <= MAX_LOW_US) {
+            z_return_us = v;
+        } else if (!strcmp(word, "TIMEOUT") && v >= 5000 && v <= 120000) {
+            home_timeout_ms = v;
         } else if (!strcmp(word, "EMERG") && v >= 1 && v <= HOME_TRAVEL_ABS_MAX) {
             home_emergency = v;
         } else if (!strcmp(word, "OFFSET") && v <= HOME_TRAVEL_ABS_MAX) {
@@ -1121,11 +1695,25 @@ static int move_axes(int mask, int cw, uint32_t pulses, uint32_t cruise)
     MXC_Delay(MXC_DELAY_USEC(DIR_SETUP_US));
 
     const int x_toward_switch = (mask & 1) && (cw == X_HOME_CW);
+    const int y_toward_switch = (mask & Y_AXIS_MASK) && (cw == Y_HOME_CW);
+    uint32_t y_guard_samples = 0;
     limit_guard_reset();
     for (uint32_t i = 0; i < pulses; i++) {
         poll_uart(1);
         if (stop_requested) break;
         if (x_toward_switch && limit_guard_hit()) break;
+#if X_HOMING_ENABLED
+        if (y_toward_switch && y_limit_gpio_ok && y_limit_active()) {
+            if (++y_guard_samples >= HOME_GUARD_SAMPLES) {
+                y_ref_valid = 0;
+                send_text("ERR Y LIMIT SWITCH ACTIVE DURING NORMAL MOTION; STOPPING\r\n");
+                request_stop();
+                break;
+            }
+        } else {
+            y_guard_samples = 0;
+        }
+#endif
         MXC_GPIO_OutSet(MXC_GPIO0, step0);
         MXC_GPIO_OutSet(MXC_GPIO2, step2);
         MXC_Delay(MXC_DELAY_USEC(HIGH_US));
@@ -1386,6 +1974,15 @@ static void run_cycle(int with_batter, int homed)
     else send_text("ERR CYCLE STOPPED\r\n");
 }
 
+static void cmd_pz(void)
+{
+    if (!home_offset_ok || !y_home_offset_ok || !at_center) {
+        send_text("ERR RUN PY FIRST; X/Y MUST BE CALIBRATED AND AT CENTER BEFORE Z CAL\r\n");
+        return;
+    }
+    (void)z_calibrate_from_center();
+}
+
 static void process_command(char *cmd, int moving)
 {
     char name[8], direction[8], extra;
@@ -1407,14 +2004,16 @@ static void process_command(char *cmd, int moving)
     if (!strcmp(cmd, "PING")) { send_text("PONG\r\n"); return; }
     if (!strcmp(cmd, "STATUS")) { send_text("READY\r\n"); return; }
     if (!strcmp(cmd, "DOSA")) {
-        const int already_homed = startup_home_ready;
+        const int already_homed = startup_home_ready && y_startup_ready;
         startup_home_ready = 0;
+        y_startup_ready = 0;
         run_cycle(1, already_homed);
         return;
     }
     if (!strcmp(cmd, "SPIRAL")) {
-        const int already_homed = startup_home_ready;
+        const int already_homed = startup_home_ready && y_startup_ready;
         startup_home_ready = 0;
+        y_startup_ready = 0;
         run_cycle(0, already_homed);
         return;
     }
@@ -1427,6 +2026,7 @@ static void process_command(char *cmd, int moving)
 
 #if X_HOMING_ENABLED
     if (!strcmp(cmd, "PY")) { cmd_py(); return; }
+    if (!strcmp(cmd, "PZ")) { cmd_pz(); return; }
     if (!strcmp(cmd, "CALCLEAR")) { cmd_calclear(); return; }
     if (!strcmp(cmd, "HOME")) { cmd_home(); return; }
     if (!strcmp(cmd, "HSTAT")) { cmd_hstat(); return; }
@@ -1448,6 +2048,7 @@ static void process_command(char *cmd, int moving)
         stop_requested = 0;
 #if X_HOMING_ENABLED
         if (mask & 1) startup_home_ready = 0;
+        if (mask & Y_AXIS_MASK) y_startup_ready = 0;
 #endif
         send_text("START\r\n");
         int done = move_axes(mask, !strcmp(direction, "CW"), (uint32_t)pulses,
@@ -1467,7 +2068,7 @@ static int is_immediate_command(const char *s)
         !strcmp(s, "STOP") || !strcmp(s, "DOSA") || !strcmp(s, "CENTER"))
         return 1;
 #if X_HOMING_ENABLED
-    if (!strcmp(s, "PY") || !strcmp(s, "HOME") || !strcmp(s, "HSTAT") ||
+    if (!strcmp(s, "PY") || !strcmp(s, "PZ") || !strcmp(s, "HOME") || !strcmp(s, "HSTAT") ||
         !strcmp(s, "HCAL") || !strcmp(s, "HACCEPT") || !strcmp(s, "CALCLEAR"))
         return 1;
 #endif
@@ -1530,50 +2131,46 @@ static void poll_uart(int moving)
 }
 
 #if X_HOMING_ENABLED
-/* After reset: with a valid saved calibration, home X and return to the saved
- * start position. Then remain idle until the user explicitly sends DOSA or
+/* After reset: with a valid saved calibration, home X, Y and Z and return to
+ * the start position. Then remain idle until the user explicitly sends DOSA or
  * SPIRAL. The first cycle reuses this completed homing operation. */
 static void boot_autohome(void)
 {
-    uint32_t saved = 0;
-    const cal_state_t c = cal_load(&saved);
-    send_fmt("CALIBRATION STORAGE: %s\r\n", cal_state_text[c]);
+    uint32_t saved_x = 0, saved_y = 0;
+    const cal_state_t c = cal_load(&saved_x, &saved_y);
+    send_fmt("DUAL-AXIS CALIBRATION STORAGE: %s\r\n", cal_state_text[c]);
     if (c != CAL_VALID) {
-        send_text("RUN PY FOR INITIAL CALIBRATION\r\n");
+        send_text("RUN PY ONCE: CALIBRATE X AND Y AND SAVE BOTH OFFSETS\r\n");
         return;
     }
-
-    home_offset = saved;
-    home_offset_ok = 1;
-    send_fmt("SAVED X OFFSET: %lu\r\n", (unsigned long)saved);
+    home_offset = saved_x;
+    y_home_offset = saved_y;
+    home_offset_ok = y_home_offset_ok = 1;
+    send_fmt("SAVED OFFSETS: X=%lu Y=%lu\r\n",
+             (unsigned long)saved_x, (unsigned long)saved_y);
     if (!AUTO_HOME_ON_BOOT) {
-        send_text("AUTOMATIC X HOMING DISABLED\r\n");
+        send_text("AUTOMATIC HOMING DISABLED\r\n");
         return;
     }
-    if (!limit_gpio_ok) {
-        send_text("AUTOMATIC X HOMING NOT STARTED: LIMIT GPIO NOT READY\r\n");
+    if (!limit_gpio_ok || !y_limit_gpio_ok) {
+        send_text("AUTOMATIC HOMING NOT STARTED: CHECK X P2.7 AND Y P0.7 GPIO\r\n");
         return;
     }
-
     stop_requested = 0;
-    send_text("AUTOMATIC X HOMING IN 3 S; SEND STOP TO CANCEL\r\n");
+    send_text("AUTOMATIC X, Y AND Z HOMING TOGETHER IN 3 S; SEND STOP TO CANCEL\r\n");
     if (!wait_or_stop(START_WAIT_MS)) {
-        send_text("STOPPED\r\nX NOT REFERENCED; DOSA/SPIRAL DISABLED UNTIL HOMED\r\n");
+        send_text("STOPPED; X/Y POSITION NOT REFERENCED; DOSA DISABLED\r\n");
         return;
     }
-
-    send_text("AUTOMATIC X HOMING STARTED\r\n");
-    const home_result_t r = home_x_axis(1);
-    if (r != HOME_OK) {
-        home_report(r);
-        send_text("STARTUP HOMING FAILED; DOSA/SPIRAL NOT STARTED\r\n");
+    if (!home_both_axes()) {
+        send_text("STARTUP XYZ HOMING FAILED; DOSA NOT STARTED\r\n");
         return;
     }
-
-    at_center = 1; /* X returned to the saved start position by calibrated pulse count. */
+    at_center = 1;
     startup_home_ready = 1;
-    send_text("X HOME SUCCESS; X AT SAVED START POSITION\r\n");
-    send_text("READY; SEND DOSA OR SPIRAL WHEN REQUIRED\r\n");
+    y_startup_ready = 1;
+    send_text("XYZ HOME SUCCESS; ALL AT START POSITIONS\r\n");
+    send_text("READY; TYPE DOSA WHEN REQUIRED\r\n");
 }
 #endif
 
@@ -1582,7 +2179,9 @@ int main(void)
     int relay_ready = relay_init();
     if (motor_init() != 0) while (1) {}
 #if X_HOMING_ENABLED
-    limit_gpio_ok = limit_init(); /* after STEP/DIR are driven low */
+    limit_gpio_ok = limit_init();
+    y_limit_gpio_ok = y_limit_init();
+    z_limit_gpio_ok = z_limit_init();
     timer_init();
 #endif
     if (MXC_UART_Init(MXC_UART2, UART_BAUD, MXC_UART_APB_CLK) < 0)
@@ -1592,11 +2191,16 @@ int main(void)
         send_text("ERR RELAY GPIO INIT\r\n");
         while (1) {}
     }
-    send_text("MAX32690 RELAY READY; STARTUP X HOME THEN WAIT FOR DOSA OR SPIRAL\r\n");
+    send_text("MAX32690 READY; STARTUP HOMING: X, Y AND Z TOGETHER; WAIT FOR DOSA\r\n");
 #if X_HOMING_ENABLED
-    send_fmt("X HOMING ON; LIMIT %s%s; HSTAT AVAILABLE; PY REQUIRED ONLY IF NO SAVED CALIBRATION\r\n", X_LIMIT_PIN_NAME,
-             X_LIMIT_PIN_VERIFIED ? "" : " (PIN NOT VERIFIED)");
-    if (!limit_gpio_ok) send_text("ERR LIMIT GPIO INIT; DOSA/SPIRAL DISABLED\r\n");
+    send_fmt("X LIMIT=%s GPIO=%s; Y LIMIT=%s GPIO=%s; Z LIMIT=%s GPIO=%s (CCW HOME)\r\n",
+             X_LIMIT_PIN_NAME, limit_gpio_ok ? "OK" : "FAILED",
+             Y_LIMIT_PIN_NAME, y_limit_gpio_ok ? "OK" : "FAILED",
+             Z_LIMIT_PIN_NAME, z_limit_gpio_ok ? "OK" : "FAILED");
+    if (!limit_gpio_ok || !y_limit_gpio_ok)
+        send_text("ERR X/Y LIMIT GPIO INIT; DOSA DISABLED\r\n");
+    if (!z_limit_gpio_ok)
+        send_text("WARN Z CALIBRATION UNAVAILABLE: CHECK P2.8\r\n");
 #endif
 #if X_HOMING_ENABLED
     boot_autohome();
