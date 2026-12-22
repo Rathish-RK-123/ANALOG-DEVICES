@@ -11,14 +11,7 @@
   </picture>
 </p>
 
-<p align="center">
-  <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/scara-dosa-robot-still.svg">
-    <img src="docs/assets/scara-dosa-robot.svg" alt="Animated SCARA arm with a batter nozzle pouring at the centre of a tawa and spreading a dosa in a spiral" width="100%">
-  </picture>
-</p>
-
-<p align="center"><sub>Both scenes are illustrations, not recordings or validated simulations. In the current firmware the nozzle only pours at the centre; a separate spreading tool, offset 50.4 mm from it, traces the spiral (<a href="docs/assets/scara-firmware-sequence.svg">view that sequence</a>).</sub></p>
+<p align="center"><a href="https://rathish-rk-123.github.io/ANALOG-DEVICES/#scara">Inspect the SolidWorks SCARA assembly in 3D</a> · <a href="docs/scara-cad.md">CAD conversion and joint measurements</a> · <a href="docs/assets/scara-firmware-sequence.svg">Firmware cycle illustration</a></p>
 
 <div align="center">
 
@@ -148,7 +141,9 @@ A two-link horizontal arm turns about a vertical column. The distal link carries
 | Z | Elbow rotation | 31 000 step pulses per output turn |
 | Y | Vertical lift of the tool | 7 000 pulses for the spreading stroke |
 
-Link lengths are 228 mm and 144 mm; the nozzle sits 50.4 mm to the side of the spreader in the second-link frame.
+The firmware uses link lengths of 228 mm and 144 mm and a nozzle offset of −50.4 mm in the second-link frame.
+
+The [3D dosa cycle](https://rathish-rk-123.github.io/ANALOG-DEVICES/#scara) uses the SolidWorks assembly's 280 mm and 173.5 mm pivot spacings. Select **Tool view** to inspect the pour and outward spiral, or drag the timeline to examine a pose. The exported pose serves as demo home. The tawa, batter, tool assignments and travel are illustrative pending physical measurements. See the [CAD and motion notes](docs/scara-cad.md).
 
 ### Control
 
@@ -220,7 +215,8 @@ P2.24 drives the relay in the SCARA firmware and TFT MOSI in the display modules
 
 | Item | What it is |
 |---|---|
-| [Interactive demo](docs/index.html) | Both animations with play, pause, replay and slow motion. Online at `https://rathish-rk-123.github.io/ANALOG-DEVICES/` once GitHub Pages is enabled |
+| [Portfolio website](https://rathish-rk-123.github.io/ANALOG-DEVICES/) | MAX32690 Learning Lab and interactive SCARA cycle with playback speed, scrubbing and camera controls |
+| [SCARA model](docs/assets/scara-assembly.glb) | SolidWorks assembly in the exported pose. The website applies the [joint transforms](docs/scara-cad.md) at runtime. |
 | [Firmware sequence](docs/assets/scara-firmware-sequence.svg) | Illustration of pour, then spread |
 | [IK visualiser recording](14_msdk_stepper_test/video_working_sample.mp4) | Screen recording of software, **not** of the robot |
 | [UART shell screenshot](uart_verification.png) | Board console evidence from the original author |

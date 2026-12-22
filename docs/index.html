@@ -27,15 +27,44 @@
 
   <section id="scara">
     <h2>SCARA dosa robot</h2>
-    <div class="scene" data-scene="nozzle" data-still="14.9">
-      <div class="controls">
-        <label><input type="radio" name="tool" value="nozzle" checked> Nozzle spreads (concept)</label>
-        <label><input type="radio" name="tool" value="spreader"> Pour, then spread (firmware)</label>
-        <label><input type="checkbox" id="axes" checked> Axis labels</label>
+    <div id="scara-viewer">
+      <div class="cad-stage" aria-busy="true">
+        <p class="cad-status" role="status">Loading the SolidWorks assembly…</p>
+        <noscript>Enable JavaScript to inspect the assembly in 3D.</noscript>
       </div>
-      <div class="stage" role="img" aria-label="Animated SCARA arm spreading a dosa"></div>
+      <fieldset class="cycle-controls" disabled>
+        <legend>SCARA cycle playback</legend>
+        <div class="cycle-progress">
+          <span id="cycle-phase" role="status">Home</span>
+          <input id="cycle-time" type="range" min="0" step="0.01" value="0" aria-label="Cycle position">
+          <span id="cycle-clock"></span>
+        </div>
+        <div class="controls">
+          <button type="button" id="cycle-play">Play</button>
+          <button type="button" id="cycle-replay">Replay</button>
+          <button type="button" id="cycle-home">Reset to home</button>
+          <label for="cycle-rate">Speed</label>
+          <select id="cycle-rate">
+            <option value="0.25">0.25×</option>
+            <option value="0.5">0.5× Slow motion</option>
+            <option value="1" selected>1× Normal</option>
+            <option value="1.5">1.5×</option>
+            <option value="2">2×</option>
+          </select>
+        </div>
+      </fieldset>
+      <div class="cad-toolbar">
+        <div class="controls" role="group" aria-label="Camera controls">
+          <button type="button" data-camera="closer" disabled>Zoom in</button>
+          <button type="button" data-camera="farther" disabled>Zoom out</button>
+          <button type="button" data-camera="tool" disabled>Tool view</button>
+          <button type="button" data-camera="reset" disabled>Reset view</button>
+        </div>
+        <a href="assets/scara-assembly.glb" download>Download GLB</a>
+      </div>
+      <p class="note" id="cad-gestures">Drag to rotate, scroll to zoom, and right-drag to pan. On touch screens, use two fingers to zoom and pan. With the viewer focused, use the arrow keys to pan or Ctrl + arrow keys to rotate.</p>
     </div>
-    <p class="note">Illustration, not a recording or a validated simulation. Arm lengths and spiral path follow the firmware.</p>
+    <p class="note">CAD motion study with a simulated tawa and batter. Home uses the exported pose. Tool assignments and travel are provisional. The CAD links measure 280 and 173.5 mm, while firmware uses 228 and 144 mm. <a href="#gallery">View the firmware sequence</a>.</p>
   </section>
 
   <section id="modules">
@@ -68,5 +97,6 @@
 <p>Learning modules originate from <a href="https://github.com/TharunBabu-05/Analog_Deviced_Hackathon">TharunBabu-05/Analog_Deviced_Hackathon</a>.</p></footer>
 <script src="scenes.js"></script>
 <script src="animations.js"></script>
+<script type="module" src="scara-viewer.js"></script>
 </body>
 </html>

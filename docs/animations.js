@@ -41,11 +41,8 @@ function setupScene(root) {
   load(root.dataset.scene);
   sync();
   requestAnimationFrame(tick);
-  root.querySelectorAll("input[name=tool]").forEach(r => r.addEventListener("change", () => load(r.value)));
 }
-document.querySelectorAll(".scene").forEach(setupScene);
-document.getElementById("axes").addEventListener("change", e =>
-  e.target.closest(".scene").classList.toggle("hide-axes", !e.target.checked));
+document.querySelectorAll(".scene[data-scene]").forEach(setupScene);
 
 // [folder, description, group, status]
 const MODULES = [
