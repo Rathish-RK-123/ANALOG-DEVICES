@@ -11,6 +11,14 @@
   </picture>
 </p>
 
+<p align="center">
+  <a href="https://rathish-rk-123.github.io/ANALOG-DEVICES/#scara">
+    <img src="docs/assets/scara-dosa-cycle.gif" alt="SolidWorks SCARA arm lowering to dispense batter, spreading a dosa in a spiral and returning home" width="100%">
+  </a>
+  <br>
+  <strong>SolidWorks SCARA Robot — Automated Dosa-Making Cycle</strong>
+</p>
+
 <p align="center"><a href="https://rathish-rk-123.github.io/ANALOG-DEVICES/#scara">Inspect the SolidWorks SCARA assembly in 3D</a> · <a href="docs/scara-cad.md">CAD conversion and joint measurements</a> · <a href="docs/assets/scara-firmware-sequence.svg">Firmware cycle illustration</a></p>
 
 <div align="center">
