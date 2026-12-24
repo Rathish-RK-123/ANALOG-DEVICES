@@ -1,0 +1,92 @@
+group,name,stock,orient,note,volume,faces
+03_Reduction,G01-case,PETG,Z,,163080.72,4936
+03_Reduction,G02-mount,PETG,-Z,,137764.47,11256
+03_Reduction,G03-layshaft,SS304,,8 x 54,2713.43,556
+03_Reduction,G04-0,608ZZ,,8 x 22 x 7,2308.3,1120
+03_Reduction,G04-1,608ZZ,,8 x 22 x 7,2308.3,1120
+03_Reduction,G05-0,PA6,Z,,77.68,1120
+03_Reduction,G05-1,PA6,Z,,77.68,1120
+03_Reduction,G14-herringbone,PA6,Z,14T m2 b18 helix 25,12368.07,8376
+03_Reduction,G15-grub,SS,,M3 x 6 cup-free flat point,39.67,580
+03_Reduction,G15-herringbone,PA6,Z,15T m1.5 b14 helix 25,6653.1,9340
+03_Reduction,G15-nut,SS,,M3 hex,45.91,584
+03_Reduction,G42-grub,SS,,M4 x 10 cup-free flat point,120.77,580
+03_Reduction,G42-herringbone,PA6,Z,42T m2 b18 helix 25,103145.95,16342
+03_Reduction,G42-nut,SS,,M4 hex,95.59,584
+03_Reduction,G45-herringbone,PA6,Z,45T m1.5 b14 helix 25,46282.85,15144
+03_Reduction,G50-0,SS,,M4 x 50 socket head,764.22,1140
+03_Reduction,G50-1,SS,,M4 x 50 socket head,764.22,1140
+03_Reduction,G50-2,SS,,M4 x 50 socket head,764.22,1140
+03_Reduction,G50-3,SS,,M4 x 50 socket head,764.22,1140
+03_Reduction,G50-4,SS,,M4 x 50 socket head,764.22,1140
+03_Reduction,G50-5,SS,,M4 x 50 socket head,764.22,1140
+03_Reduction,G60-0,Brass,,"M4 insert OD6 L6, finished envelope",94.22,1120
+03_Reduction,G60-1,Brass,,"M4 insert OD6 L6, finished envelope",94.22,1120
+03_Reduction,G60-2,Brass,,"M4 insert OD6 L6, finished envelope",94.22,1120
+03_Reduction,G60-3,Brass,,"M4 insert OD6 L6, finished envelope",94.22,1120
+03_Reduction,G60-4,Brass,,"M4 insert OD6 L6, finished envelope",94.22,1120
+03_Reduction,G60-5,Brass,,"M4 insert OD6 L6, finished envelope",94.22,1120
+03_Reduction,G70-0,SS,,"M3 x 12, 4 engagement",146.79,1140
+03_Reduction,G70-1,SS,,"M3 x 12, 4 engagement",146.79,1140
+03_Reduction,G70-2,SS,,"M3 x 12, 4 engagement",146.79,1140
+03_Reduction,G70-3,SS,,"M3 x 12, 4 engagement",146.79,1140
+01_Head,H01-bridge,PETG,Z,,39599.12,6492
+01_Head,H02-bulkhead,PETG,-Z,,189142.57,10792
+01_Head,H03L-track-4.0,PA6,-Z,Gap 4.0 mm,43864.93,2706
+01_Head,H03U-track-4.0,PA6,Z,Gap 4.0 mm,43864.93,2706
+01_Head,H040-bolt,SS,,M6 x 55 socket head,1951.6,1140
+01_Head,H040-nut,SS,,M6 hex,291.69,584
+01_Head,H040-w0,SS,,6.4 x 10 x 1.0,46.35,1120
+01_Head,H040-w1,SS,,6.4 x 10 x 1.0,46.35,1120
+01_Head,H041-bolt,SS,,M6 x 50 socket head,1810.28,1140
+01_Head,H041-nut,SS,,M6 hex,291.69,584
+01_Head,H041-w0,SS,,6.4 x 10 x 1.0,46.35,1120
+01_Head,H041-w1,SS,,6.4 x 10 x 1.0,46.35,1120
+01_Head,H042-bolt,SS,,M6 x 50 socket head,1810.28,1140
+01_Head,H042-nut,SS,,M6 hex,291.69,584
+01_Head,H042-w0,SS,,6.4 x 10 x 1.0,46.35,1120
+01_Head,H042-w1,SS,,6.4 x 10 x 1.0,46.35,1120
+01_Head,H051-cam,PA6,Z,,3075.21,1120
+01_Head,H052-cam,PA6,Z,,3075.21,1120
+01_Head,H060Base,PETG,-Z,,17379.66,1412
+01_Head,H060Cap,PETG,Z,,7393.03,1412
+01_Head,H061Base,PETG,-Z,,17379.66,1412
+01_Head,H061Cap,PETG,Z,,7393.03,1412
+01_Head,H0700,Brass,,"M4 insert OD6 L6, finished envelope",94.22,1120
+01_Head,H0701,Brass,,"M4 insert OD6 L6, finished envelope",94.22,1120
+01_Head,H0710,Brass,,"M4 insert OD6 L6, finished envelope",94.22,1120
+01_Head,H0711,Brass,,"M4 insert OD6 L6, finished envelope",94.22,1120
+01_Head,H0800,SS,,M4 x 45 socket head,701.41,1140
+01_Head,H0801,SS,,M4 x 45 socket head,701.41,1140
+01_Head,H0810,SS,,M4 x 45 socket head,701.41,1140
+01_Head,H0811,SS,,M4 x 45 socket head,701.41,1140
+01_Head,H090-608ZZ,608ZZ,,8 x 22 x 7,2308.3,1120
+01_Head,H091-608ZZ,608ZZ,,8 x 22 x 7,2308.3,1120
+02_Rotor,R01-spindle,SS304,,"8 x 98, two flats on +Y",4714.34,698
+02_Rotor,R02-cheek,PA6,-Z,,11154.12,4808
+02_Rotor,R03-cheek,PA6,Z,,11154.12,4808
+02_Rotor,R04-thrust,PA6,Z,,293.41,1120
+02_Rotor,R05-thrust,PA6,Z,,293.41,1120
+02_Rotor,R06-lock,PA6,Z,,25418.92,5340
+02_Rotor,R07-grub,SS,,M4 x 10 cup-free flat point,120.77,580
+02_Rotor,R07-nut,SS,,M4 hex,95.59,584
+02_Rotor,R08-grub,SS,,M4 x 10 cup-free flat point,120.77,580
+02_Rotor,R08-nut,SS,,M4 hex,95.59,584
+02_Rotor,R09-0-tie,SS,,M4 x 43 socket head,676.29,1140
+02_Rotor,R09-1-tie,SS,,M4 x 43 socket head,676.29,1140
+02_Rotor,R10-0-tie-nut,SS,,M4 hex,95.59,584
+02_Rotor,R10-1-tie-nut,SS,,M4 hex,95.59,584
+02_Rotor,RA-pin,SS304,,8 x 48 smooth,2411.93,556
+02_Rotor,RA-shim1,SS304,,8.1 x 11.4 x 0.5,25.26,1120
+02_Rotor,RA-shim2,SS304,,8.1 x 11.4 x 0.5,25.26,1120
+02_Rotor,RA1-608ZZ,608ZZ,,8 x 22 x 7,2308.3,1120
+02_Rotor,RA2-608ZZ,608ZZ,,8 x 22 x 7,2308.3,1120
+02_Rotor,RA3-608ZZ,608ZZ,,8 x 22 x 7,2308.3,1120
+02_Rotor,RA4-608ZZ,608ZZ,,8 x 22 x 7,2308.3,1120
+02_Rotor,RB-pin,SS304,,8 x 48 smooth,2411.93,556
+02_Rotor,RB-shim1,SS304,,8.1 x 11.4 x 0.5,25.26,1120
+02_Rotor,RB-shim2,SS304,,8.1 x 11.4 x 0.5,25.26,1120
+02_Rotor,RB1-608ZZ,608ZZ,,8 x 22 x 7,2308.3,1120
+02_Rotor,RB2-608ZZ,608ZZ,,8 x 22 x 7,2308.3,1120
+02_Rotor,RB3-608ZZ,608ZZ,,8 x 22 x 7,2308.3,1120
+02_Rotor,RB4-608ZZ,608ZZ,,8 x 22 x 7,2308.3,1120

@@ -1,0 +1,21 @@
+{
+  "C_Cpp.default.forcedInclude": [
+    "${workspaceFolder}/build/dashboard/project_defines.h"
+  ],
+  "cfs.project.target": "MAX32690",
+  "cfs.jlink.device": "MAX32690",
+  "cfs.project.board": "EvKit_V1",
+  "cfs.project.name": "analog_devices_dashboard",
+  "cfs.programFile": "${workspaceFolder}/build/dashboard/analog_devices_dashboard.elf",
+  "cfs.configureWorkspace": "Yes",
+  "cfs.project.firmwarePlatform": "MSDK",
+  "cfs.openocd.target": "target/max32690.cfg",
+  "cfs.openocd.interface": "interface/cmsis-dap.cfg",
+  "cfs.openocd.riscvTarget": "target/max32690_riscv.cfg",
+  "cfs.openocd.riscvInterface": "interface/ftdi/olimex-arm-usb-ocd-h.cfg",
+  "cfs.debugPath": "${workspaceFolder}/build/dashboard",
+  "cfs.riscvProgramFile": "${workspaceFolder}/build/buildrv/riscv.elf",
+  "cfs.riscvDebugPath": "${workspaceFolder}/build/buildrv",
+  "cmake.sourceDirectory": "C:/Users/tharu/cfs/2.3.0/14_msdk_stepper_test/motor_tft_buildcheck",
+  "cfs.activeContext": "ANALOG DEVICES DASHBOARD"
+}

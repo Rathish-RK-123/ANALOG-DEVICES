@@ -1,0 +1,95 @@
+.digital-twin-page { gap: 17px; }
+.digital-twin-loading { display: grid; min-height: 220px; place-items: center; border: 1px solid #e8dfd1; border-radius: 15px; color: #746d63; background: #fffcf6; font-weight: 700; }
+.digital-twin-page .dosa-one-page-intro > p { font-size: 14px; }
+.digital-twin-status {
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0,1fr)) minmax(180px,auto);
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid #334155;
+  border-radius: 15px;
+  color: #e2e8f0;
+  background: linear-gradient(110deg,#111827,#1d2939);
+  box-shadow: 0 10px 24px rgba(15,23,42,.13);
+}
+.digital-twin-state { display: flex; align-items: center; gap: 10px; min-width: 0; color: #8b5cf6; }
+.digital-twin-state > span { display: grid; min-width: 0; gap: 4px; }
+.digital-twin-state small { color: #94a3b8; font: 700 9px "DM Mono",Consolas,monospace; letter-spacing: .8px; }
+.digital-twin-state strong { overflow: hidden; color: #f8fafc; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.digital-twin-state.is-ready { color: #10b981; }
+.digital-twin-state.is-active { color: #a78bfa; }
+.digital-twin-state.is-error { color: #ef4444; }
+.digital-twin-state.is-offline { color: #f59e0b; }
+.digital-twin-pulse { width: 10px; height: 10px; flex: 0 0 auto; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 5px rgba(139,92,246,.13); }
+.digital-twin-state.is-ready .digital-twin-pulse { box-shadow: 0 0 0 5px rgba(16,185,129,.12); }
+.digital-twin-state.is-error .digital-twin-pulse { box-shadow: 0 0 0 5px rgba(239,68,68,.12); }
+.digital-twin-source { justify-self: end; padding: 9px 11px; border: 1px solid rgba(148,163,184,.2); border-radius: 9px; color: #a5b4c8; background: rgba(15,23,42,.45); font: 700 9px/1.45 "DM Mono",Consolas,monospace; letter-spacing: .3px; text-align: center; }
+.digital-twin-viewport-card { overflow: hidden; border: 1px solid #344256; border-radius: 19px; background: #182232; box-shadow: 0 15px 40px rgba(20,30,45,.13); }
+.digital-twin-viewport-header { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 17px 19px; border-bottom: 1px solid rgba(148,163,184,.13); }
+.digital-twin-viewport-header .dosa-one-eyebrow { color: #a78bfa; }
+.digital-twin-viewport-header h3 { margin: 4px 0 0; color: #f8fafc; font: 750 17px/1.3 "Manrope",sans-serif; }
+.digital-twin-view-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.digital-twin-view-controls button { min-height: 34px; padding: 0 10px; border: 1px solid #3b485b; border-radius: 8px; color: #bac6d6; background: #1d2939; font-size: 11px; font-weight: 700; transition: background .16s ease,color .16s ease,border-color .16s ease; }
+.digital-twin-view-controls button:hover { border-color: #8b5cf6; color: #fff; }
+.digital-twin-view-controls button.active { border-color: rgba(167,139,250,.55); color: #f5f3ff; background: linear-gradient(110deg,rgba(139,92,246,.33),rgba(99,102,241,.18)); }
+.digital-twin-view-controls .digital-twin-icon-button { display: grid; width: 36px; padding: 0; place-items: center; }
+.digital-twin-viewport { position: relative; height: clamp(390px,56vw,640px); min-height: 350px; overflow: hidden; background: radial-gradient(ellipse at 48% 42%,#263549 0%,#141e2b 59%,#111923 100%); }
+.digital-twin-viewport canvas { display: block; width: 100%; height: 100%; }
+.digital-twin-legend { position: absolute; right: 12px; bottom: 11px; left: 12px; display: flex; flex-wrap: wrap; gap: 8px 14px; pointer-events: none; }
+.digital-twin-legend span { display: inline-flex; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid rgba(148,163,184,.16); border-radius: 7px; color: #bdc9d8; background: rgba(15,23,42,.72); font: 10px "DM Mono",Consolas,monospace; backdrop-filter: blur(8px); }
+.digital-twin-legend i { width: 8px; height: 8px; border-radius: 50%; }
+.legend-cad { background: #94a3b8; }.legend-estimate { background: #a78bfa; }.legend-dosa { background: #d29a5b; }
+.digital-twin-inline-error { position: absolute; right: 12px; bottom: 54px; margin: 0; color: #fecaca; font-size: 12px; }
+.digital-twin-detail-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }
+.digital-twin-detail-card { display: grid; align-content: start; gap: 14px; }
+.digital-twin-card-title { display: flex; align-items: center; gap: 11px; color: #8b5cf6; }
+.digital-twin-card-title h3 { margin: 3px 0 0; color: #f8fafc; font: 750 17px "Manrope",sans-serif; }
+.digital-twin-detail-card .dosa-one-eyebrow { color: #8b5cf6; }
+.digital-twin-axis-list { display: grid; gap: 7px; }
+.digital-twin-axis-list > div { display: grid; grid-template-columns: 35px minmax(0,1fr) auto; align-items: center; gap: 9px; padding: 9px 10px; border: 1px solid #344256; border-radius: 9px; background: #202d42; }
+.digital-twin-axis-list strong { display: grid; width: 29px; height: 29px; place-items: center; border-radius: 8px; color: #ddd6fe; background: rgba(139,92,246,.2); font-size: 14px; }
+.digital-twin-axis-list span { color: #e2e8f0; font-size: 12px; }
+.digital-twin-axis-list small { color: #94a3b8; font-size: 10px; }
+.digital-twin-note { display: flex; align-items: flex-start; gap: 7px; margin: 0; color: #aab8ca; font-size: 11px; line-height: 1.55; }
+.digital-twin-note svg { flex: 0 0 auto; color: #f59e0b; }
+.digital-twin-detail-card > p { margin: 0; color: #acb9ca; font-size: 12px; line-height: 1.65; }
+.digital-twin-progress-track { height: 8px; overflow: hidden; border-radius: 99px; background: #263346; }
+.digital-twin-progress-track span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg,#8b5cf6,#38bdf8); transition: width .45s ease; }
+.digital-twin-subnote { color: #94a3b8; font-size: 10px; line-height: 1.5; }
+.digital-twin-warning { display: flex; align-items: flex-start; gap: 10px; border-color: #775a2d; color: #fbbf24; background: linear-gradient(110deg,#2c261d,#211f1a); }
+.digital-twin-warning > svg { flex: 0 0 auto; margin-top: 1px; }
+.digital-twin-warning p { margin: 0; color: #d7c49c; font-size: 11px; line-height: 1.65; }
+.digital-twin-warning strong { color: #fbbf24; }
+.digital-twin-recipe-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 9px; color: #7d7060; font: 10px "DM Mono",Consolas,monospace; }
+.digital-twin-recipe-line span { display: inline-flex; align-items: center; gap: 6px; }
+.digital-twin-recipe-line svg { color: #a66a2c; }
+.digital-twin-stop { min-height: 54px; border-color: #dc2626; color: #fff; background: linear-gradient(105deg,#ef4444,#b91c1c); font-size: 17px; letter-spacing: .4px; }
+.digital-twin-stop:disabled { opacity: .48; }
+.digital-twin-page .dosa-one-safety-note { margin-top: -6px; }
+.digital-twin-page .dosa-one-safety-note svg { color: #ef4444; }
+.digital-twin-page .dosa-one-inline-error { margin: 0 !important; color: #b42318 !important; }
+
+@media (max-width: 900px) {
+  .digital-twin-status { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .digital-twin-source { justify-self: stretch; }
+  .digital-twin-viewport { height: 54vw; min-height: 390px; }
+}
+@media (max-width: 640px) {
+  .digital-twin-status,.digital-twin-detail-grid { grid-template-columns: 1fr; }
+  .digital-twin-status { gap: 11px; }
+  .digital-twin-viewport-header { align-items: flex-start; flex-direction: column; }
+  .digital-twin-view-controls { justify-content: flex-start; width: 100%; }
+  .digital-twin-viewport { height: 470px; min-height: 390px; }
+  .digital-twin-axis-list > div { grid-template-columns: 35px minmax(0,1fr); }
+  .digital-twin-axis-list small { grid-column: 2; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .digital-twin-view-controls button,.digital-twin-progress-track span { transition: none; }
+}
+
+.app-shell[data-active-page="Digital Twin"] .machine-status-strip {
+  position: relative;
+  top: auto;
+  z-index: 1;
+}

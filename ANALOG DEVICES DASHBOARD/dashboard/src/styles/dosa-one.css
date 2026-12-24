@@ -1,0 +1,340 @@
+:root {
+  color: #24221f;
+  background: #faf6ee;
+  --surface: #fffcf6;
+  --surface-raised: #f1e8d9;
+  --line: #e8dfd1;
+  --muted: #746d63;
+  --purple: #e9a23b;
+  --purple-dark: #b87333;
+  --navy: #24221f;
+}
+
+body { color: #24221f; background: #faf6ee; }
+.app-shell { background: #faf6ee; }
+.sidebar {
+  color: #f7f1e7;
+  background: linear-gradient(165deg,#332d25,#24221f 70%);
+  border-right: 1px solid rgba(255,255,255,.07);
+}
+.brand-name { color: #fffaf0; font-size: 15px; letter-spacing: 1.5px; }
+.brand-name span { color: #d3b88e; font-size: 8px; }
+.sidebar-machine { border-color: rgba(235,209,170,.16); background: rgba(255,252,246,.045); }
+.sidebar-machine strong { color: #fff9ee; }
+.sidebar-eyebrow, .nav-caption { color: #b9a98e; }
+.nav-item { min-height: 45px; color: #d1c7b9; border-radius: 9px; }
+.nav-item:hover { color: #fff; background: rgba(233,162,59,.13); }
+.nav-item.is-active { color: #fff8e9; background: linear-gradient(100deg,rgba(233,162,59,.26),rgba(184,115,51,.1)); }
+.nav-item.is-active svg { color: #f0b858; }
+.nav-active-mark { background: #e9a23b; }
+.mode-tag { color: #8ee0ad; }
+.mode-tag-mock { color: #f3c779; }
+.sidebar-connection-card { border-color: rgba(255,255,255,.1); background: rgba(255,255,255,.05); }
+.sidebar-connection-card strong { color: #f1e8d9; }
+.sidebar-footer { color: #ad9f8c; border-color: rgba(255,255,255,.12); }
+.sidebar-footer strong { color: #e4d7c4; }
+.main-content { max-width: 1680px; padding: 32px clamp(20px,4vw,64px) 28px; }
+.top-header { margin-bottom: 20px; }
+.breadcrumb { color: #927d62; }
+.page-heading h1 { color: #2b261f; font-size: clamp(28px,2.3vw,34px); }
+.page-heading p { color: #746d63; font-size: 14px; }
+.mode-select select, .connection-button, .icon-button { min-height: 42px; border-color: #e5dac8; border-radius: 10px; }
+.connection-button { color: #386e4d; background: #f4fbf4; }
+.connection-button { flex: 0 0 auto; white-space: nowrap; }
+.connection-button-compact { display: none; }
+.connection-button.simulation-active { color: #8b622c; border-color: #e8d7b6; background: #fff8e9; }
+.connection-button.disconnected { color: #b52e28; }
+.connection-error { color: #b42318; font-size: 12px; }
+.notice, .simulation-banner { min-height: 44px; border-radius: 11px; font-size: 13px; }
+.simulation-banner { background: #fff8e9; }
+.machine-status-strip {
+  position: sticky;
+  top: 10px;
+  z-index: 4;
+  border-color: #e8dfd1;
+  border-left-color: #2f855a;
+  border-radius: 14px;
+  background: rgba(255,252,246,.97);
+  box-shadow: 0 12px 30px rgba(74,54,30,.1);
+  backdrop-filter: blur(10px);
+}
+.machine-status-strip .status-connection strong,
+.machine-status-strip .status-machine-state strong,
+.machine-status-strip .status-operation strong,
+.machine-status-strip .status-detail strong { color: #342d24; }
+.machine-status-strip .status-connection small,
+.machine-status-strip .status-machine-state small,
+.machine-status-strip .status-operation small,
+.machine-status-strip .status-detail small,
+.machine-status-strip .status-progress-heading > span,
+.machine-status-strip .status-progress > small { color: #827667; }
+.machine-status-strip .status-progress-track { background: #ece3d5; }
+.machine-status-strip .status-detail-icon { color: #a76e2a; border-color: #eddfc9; background: #fbf1df; }
+.machine-status-strip .status-progress-heading > strong { color: #a96622; }
+.machine-status-strip .status-progress-track > span { background: linear-gradient(90deg,#e9a23b,#b87333); }
+.machine-status-strip .status-emergency-stop { min-height: 44px; background: #dc2626; }
+.machine-status-strip .machine-status-strip-details { border-color: #e8dfd1; }
+.main-content .page-footer { margin-top: 24px; padding-top: 18px; border-color: #e8dfd1; color: #837869; }
+.page-footer b { color: #6d5940; }
+
+.dosa-one-page { display: grid; align-content: start; gap: 20px; min-width: 0; animation: dosaPageIn .3s ease both; }
+.dosa-one-page-intro { margin: 2px 0 0; }
+.dosa-one-page-intro h2 { margin: 7px 0 6px; color: #29241e; font: 700 clamp(25px,3vw,36px)/1.16 "Manrope",sans-serif; letter-spacing: -.8px; }
+.dosa-one-page-intro > p { max-width: 760px; margin: 0; color: #746d63; font-size: 15px; line-height: 1.65; }
+.dosa-one-eyebrow { display: inline-flex; align-items: center; gap: 7px; color: #a16f30; font: 700 10px/1.3 "DM Mono",Consolas,monospace; letter-spacing: 1.15px; text-transform: uppercase; }
+.dosa-one-hero { position: relative; display: grid; grid-template-columns: minmax(0,1.08fr) minmax(300px,.92fr); align-items: center; min-height: 420px; overflow: hidden; padding: clamp(28px,5vw,68px); border: 1px solid #e8dfd1; border-radius: 24px; background: linear-gradient(115deg,#fffdf8 0%,#f7eddd 100%); box-shadow: 0 18px 50px rgba(80,57,27,.08); }
+.dosa-one-hero::before { position: absolute; width: 390px; height: 390px; right: 2%; top: -50%; border-radius: 50%; content: ""; background: rgba(233,162,59,.1); }
+.dosa-one-hero-copy { position: relative; z-index: 1; }
+.dosa-one-hero-copy h2 { margin: 18px 0 12px; color: #26211c; font: 700 clamp(38px,5vw,68px)/1.03 "Manrope",sans-serif; letter-spacing: -2px; }
+.dosa-one-hero-copy h2 em { color: #a6662d; font-family: Georgia,serif; font-weight: 500; }
+.dosa-one-hero-copy > p { margin: 0; color: #61594e; font-size: clamp(16px,1.6vw,19px); }
+.dosa-one-hero-copy .dosa-one-tagline { margin-top: 9px; color: #9a7a4e; font: italic 15px Georgia,serif; }
+.dosa-one-hero-actions { display: flex; flex-wrap: wrap; gap: 11px; margin-top: 27px; }
+.dosa-one-button { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 48px; padding: 0 18px; border: 1px solid #e0d5c4; border-radius: 11px; color: #504638; background: #fffdf8; font-size: 14px; font-weight: 750; transition: transform .18s ease, box-shadow .18s ease, background .18s ease; }
+.dosa-one-button:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 8px 18px rgba(87,61,28,.12); }
+.dosa-one-button:disabled { opacity: .48; }
+.dosa-one-button.primary { color: #fffdf7; border-color: #a8662c; background: linear-gradient(110deg,#d58b32,#b87333); box-shadow: 0 7px 17px rgba(184,115,51,.2); }
+.dosa-one-button.secondary { color: #60431f; border-color: #dfc79f; background: #fff8e9; }
+.dosa-one-button.subtle { background: transparent; }
+.dosa-one-button.danger { color: white; border-color: #b91c1c; background: #dc2626; }
+.dosa-one-link-status { display: flex; align-items: center; gap: 9px; margin-top: 22px; color: #746d63; font-size: 13px; }
+.dosa-one-link-status svg { color: #ad8c5a; }
+.dosa-one-link-status.is-good { color: #2f855a; }
+.dosa-one-link-status.is-waiting { color: #a26724; }
+.dosa-one-inline-error { margin-top: 12px !important; color: #b42318 !important; font-size: 13px !important; }
+.dosa-one-hero-art { position: relative; z-index: 1; display: grid; place-items: center; min-height: 330px; }
+.hero-plate { position: relative; display: grid; place-items: center; width: min(29vw,320px); aspect-ratio: 1; border: 12px solid #efe3cd; border-radius: 50%; background: radial-gradient(circle,#4b3b2c 0 59%,#31271e 60% 100%); box-shadow: 0 18px 34px rgba(60,42,24,.24),inset 0 0 0 7px #796044; animation: plateFloat 5s ease-in-out infinite; }
+.hero-plate span { width: 76%; aspect-ratio: 1; border: 4px solid #f1ce8b; border-radius: 50%; background: radial-gradient(circle at 35% 30%,#f5dba4 0,#da9a4e 48%,#a75e2c 86%); box-shadow: inset 0 0 28px rgba(86,43,20,.25); }
+.hero-plate i,.hero-plate b { position: absolute; width: 14px; height: 11px; border-radius: 50%; background: #70401f; box-shadow: 34px 32px 0 #764826,-42px 25px 0 #684222,20px -36px 0 #854d27; opacity: .58; }
+.hero-plate i { transform: translate(-12px,-12px); }
+.hero-plate b { width: 8px; height: 8px; transform: translate(42px,-8px); opacity: .42; }
+.hero-steam { position: absolute; top: 9%; width: 12px; height: 54px; border-left: 2px solid rgba(190,150,99,.48); border-radius: 50%; filter: blur(1px); animation: steamRise 2.8s ease-in-out infinite; }
+.steam-one { left: 42%; }.steam-two { left: 51%; animation-delay: .6s; }.steam-three { left: 60%; animation-delay: 1.2s; }
+.hero-note { position: absolute; bottom: 1%; right: 1%; color: #806b4e; font: 11px "DM Mono",monospace; }
+.dosa-one-feature-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 28px; padding: 8px; color: #746d63; }
+.dosa-one-feature-row span { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; }
+.dosa-one-feature-row svg { color: #a66a2c; }
+
+.dosa-one-panel,.dosa-one-preview-card,.dosa-one-axis-card,.dosa-one-cooking-panel { min-width: 0; border: 1px solid #e8dfd1; border-radius: 17px; background: #fffcf6; box-shadow: 0 9px 28px rgba(74,54,30,.055); }
+.dosa-one-panel { padding: clamp(18px,2.4vw,28px); }
+.dosa-one-panel-title { display: flex; align-items: center; gap: 13px; color: #a86e30; }
+.dosa-one-panel-title > svg { flex: 0 0 auto; }
+.dosa-one-panel-title h3,.dosa-one-section-heading h3,.dosa-one-card-heading h2 { margin: 4px 0 0; color: #2c261f; font: 750 20px/1.35 "Manrope",sans-serif; }
+.readiness-panel > p { max-width: 780px; color: #746d63; font-size: 14px; line-height: 1.65; }
+.dosa-one-readiness-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; }
+.dosa-one-axis-card { display: flex; align-items: center; gap: 14px; padding: 18px; }
+.dosa-one-axis-letter { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 13px; color: #a7662a; background: #f8ecd8; font-size: 25px; font-weight: 800; }
+.dosa-one-axis-card small,.dosa-one-live-stage small { display: block; color: #938473; font: 700 9px "DM Mono",monospace; letter-spacing: .9px; }
+.dosa-one-axis-card strong { display: block; margin-top: 5px; color: #352e25; font-size: 15px; }
+.dosa-one-axis-dot { width: 10px; height: 10px; margin-left: auto; border-radius: 50%; background: #c9bda9; }
+.dosa-one-axis-dot.good { background: #2f855a; box-shadow: 0 0 0 5px rgba(47,133,90,.1); }
+.dosa-one-axis-dot.fault { background: #dc2626; box-shadow: 0 0 0 5px rgba(220,38,38,.1); }
+.dosa-one-action-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 19px; }
+.dosa-one-safety-note { display: flex; gap: 7px; align-items: flex-start; margin-top: 17px; color: #867967; font-size: 11px; line-height: 1.5; }
+.dosa-one-safety-note svg { flex: 0 0 auto; }
+.dosa-one-continue-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 2px 3px; color: #827667; font-size: 13px; }
+.dosa-one-choice-toggle { display: flex; flex-wrap: wrap; gap: 6px; width: fit-content; padding: 5px; border: 1px solid #e8dfd1; border-radius: 13px; background: #f4ecdf; }
+.dosa-one-choice-toggle button { min-height: 40px; padding: 0 16px; border: 0; border-radius: 9px; color: #746d63; background: transparent; font-size: 13px; font-weight: 700; }
+.dosa-one-choice-toggle button.active { color: #603f1c; background: #fffaf1; box-shadow: 0 3px 8px rgba(76,51,24,.1); }
+.dosa-one-section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 4px 0 13px; }
+.dosa-one-section-heading h3 { font-size: 17px; }
+.dosa-one-section-heading > span { color: #8c8071; font-size: 11px; }
+.dosa-one-quantity-options { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; margin-bottom: 25px; }
+.dosa-one-quantity-options button { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 76px; border: 1px solid #e7dcc9; border-radius: 13px; color: #514638; background: #fffdf8; }
+.dosa-one-quantity-options button strong { color: #9d6127; font-size: 30px; }
+.dosa-one-quantity-options button span { font-size: 14px; font-weight: 700; }
+.dosa-one-quantity-options button.selected,.dosa-size-tile.selected { border-color: #d7943a; background: #fff7e8; box-shadow: 0 0 0 3px rgba(233,162,59,.14); }
+.dosa-one-size-options { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 13px; }
+.dosa-size-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 188px; padding: 16px 9px; border: 1px solid #e8dfd1; border-radius: 14px; color: #52483b; background: #fffdf8; transition: transform .18s ease,border .18s ease,box-shadow .18s ease; }
+.dosa-size-tile:hover { transform: translateY(-2px); }
+.dosa-size-tile strong { color: #302920; font-size: 15px; }
+.dosa-size-tile > span:not(.dosa-size-disc) { font-size: 12px; }
+.dosa-size-tile small { color: #897b69; font-size: 10px; text-align: center; }
+.dosa-size-tile > svg { position: absolute; top: 10px; right: 10px; color: #2f855a; }
+.dosa-size-disc { display: block; width: 82px; height: 82px; margin: 6px 0; border: 4px solid #e7bd77; border-radius: 50%; background: radial-gradient(circle at 35% 30%,#f4d99f,#d18b44 72%,#9a5529); box-shadow: inset 0 0 0 7px rgba(255,240,200,.22),0 6px 11px rgba(89,52,21,.14); transform: scale(var(--dosa-scale)); }
+.dosa-one-mixed-list { display: grid; gap: 12px; }
+.dosa-one-mixed-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 13px; border: 1px solid #eee4d4; border-radius: 12px; background: #fffdf8; }
+.dosa-one-mixed-row > strong { flex: 0 0 75px; font-size: 13px; }
+.dosa-one-mixed-row > div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; }
+.dosa-one-mixed-row button { min-width: 96px; padding: 8px; border: 1px solid #e5dac8; border-radius: 9px; color: #625643; background: white; font-size: 11px; font-weight: 700; }
+.dosa-one-mixed-row button.selected { border-color: #d7943a; color: #734714; background: #fff5df; }
+.dosa-one-mixed-row button small { display: block; margin-top: 4px; color: #97856d; font-size: 9px; }
+.dosa-one-preview-card { padding: clamp(17px,2.4vw,25px); }
+.dosa-one-card-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.dosa-one-card-heading h2 { font-size: 19px; }
+.dosa-one-metric { padding: 7px 10px; border-radius: 99px; color: #8d5d25; background: #fbf0dc; font: 700 11px "DM Mono",monospace; white-space: nowrap; }
+.dosa-one-tawa { display: block; width: 100%; max-height: 420px; margin: 12px auto 0; overflow: visible; }
+.tawa-dosa { transition: transform .35s ease,opacity .35s ease; }
+.tawa-dosa.is-active circle:first-child { filter: drop-shadow(0 0 9px rgba(233,162,59,.65)); }
+.tawa-dosa.is-complete circle:first-child { filter: drop-shadow(0 0 6px rgba(47,133,90,.38)); }
+.tawa-dosa-label { fill: #432a18; font: 800 17px "Manrope",sans-serif; }
+.tawa-dosa-diameter { fill: #5e4028; font: 700 9px "DM Mono",monospace; }
+.tawa-dosa-coordinate { fill: #725b42; font: 600 7px "DM Mono",monospace; }
+.dosa-one-preview-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; color: #897b68; font: 10px "DM Mono",monospace; }
+.dosa-one-disclaimer { margin: 8px 0 0; color: #948675; font-size: 10px; line-height: 1.5; }
+.dosa-one-review-grid { display: grid; grid-template-columns: minmax(260px,.78fr) minmax(0,1.22fr); align-items: start; gap: 16px; }
+.dosa-one-order-line { display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; padding: 13px 0; border-bottom: 1px solid #eee5d7; }
+.dosa-one-order-line > span { color: #6d6252; font-size: 12px; }
+.dosa-one-order-line > strong { color: #342d24; font-size: 13px; }
+.dosa-one-order-line > small { grid-column: 2; color: #92816b; text-align: right; font-size: 10px; }
+.dosa-one-order-total { display: flex; justify-content: space-between; gap: 10px; padding-top: 16px; color: #574a38; font-size: 13px; }
+.dosa-one-order-total strong { color: #a7662a; }
+.dosa-one-interlock-list { display: flex; flex-wrap: wrap; gap: 9px; }
+.dosa-one-interlock-list span { display: inline-flex; align-items: center; gap: 6px; padding: 9px 11px; border: 1px solid #e7dcc9; border-radius: 9px; color: #8b7b65; background: #fffdf8; font-size: 11px; }
+.dosa-one-interlock-list .ok { color: #2f855a; border-color: #cfe5d4; background: #f3fbf4; }
+.dosa-one-command-note { color: #827667; font-size: 11px; }
+.dosa-one-command-note code { color: #80501f; font: 700 12px "DM Mono",monospace; }
+.dosa-one-cooking-layout { display: grid; grid-template-columns: minmax(0,1.3fr) minmax(270px,.7fr); align-items: start; gap: 16px; }
+.dosa-one-cooking-panel { display: grid; gap: 13px; padding: 21px; }
+.dosa-one-cooking-count { color: #a86b2d; font-size: 52px; line-height: 1; }
+.dosa-one-cooking-count small { color: #8d7e6a; font-size: 20px; }
+.dosa-one-progress { height: 10px; overflow: hidden; border-radius: 99px; background: #eee5d7; }
+.dosa-one-progress span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg,#e9a23b,#b87333); transition: width .45s ease; }
+.dosa-one-live-stage { display: flex; align-items: center; gap: 11px; padding: 11px; border-radius: 11px; color: #a66b2b; background: #fbf3e5; }
+.dosa-one-live-stage strong { display: block; margin-top: 4px; color: #382f24; font-size: 13px; }
+.dosa-one-dose-state { display: flex; justify-content: space-between; gap: 10px; color: #625643; font-size: 11px; }
+.dosa-one-dose-state strong { color: #826c4d; }
+.dosa-one-cooking-panel .danger { width: 100%; min-height: 55px; margin-top: 6px; font-size: 17px; letter-spacing: .5px; }
+.dosa-one-completion { justify-items: center; padding: clamp(20px,4vw,48px) 0; text-align: center; }
+.completion-mark { display: grid; place-items: center; width: 78px; height: 78px; border: 1px solid #cde4d0; border-radius: 50%; color: #2f855a; background: #eff9ef; box-shadow: 0 0 0 10px rgba(47,133,90,.06); }
+.dosa-one-empty-completion { display: grid; justify-items: center; gap: 12px; width: min(100%,620px); padding: 28px; color: #897b67; text-align: center; }
+.dosa-one-empty-completion > svg { color: #b57b35; }
+.dosa-one-empty-completion > strong { color: #383025; font-size: 20px; }
+.dosa-one-empty-completion > span { max-width: 470px; font-size: 14px; line-height: 1.6; }
+.dosa-one-empty-cycle { display: grid; justify-items: start; gap: 12px; padding: 22px; }
+.dosa-one-empty-cycle > svg { color: #b57b35; }
+.dosa-one-empty-cycle > strong { color: #383025; font-size: 20px; }
+.dosa-one-empty-cycle > span { color: #867967; font-size: 14px; line-height: 1.6; }
+.dosa-one-completion .dosa-one-page-intro > p { margin: 0 auto; }
+.dosa-one-completion-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; }
+.dosa-one-completion-cards strong { min-width: 145px; padding: 17px; border: 1px solid #e8dfd1; border-radius: 13px; color: #a7662a; background: #fffcf6; font-size: 21px; }
+.dosa-one-completion-cards small { display: block; margin-top: 6px; color: #8b7b65; font: 700 9px "DM Mono",monospace; }
+.dosa-one-completion-sizes { display: grid; gap: 9px; width: min(100%,520px); text-align: left; }
+.dosa-one-completion-sizes span { display: flex; align-items: center; gap: 9px; padding: 10px 12px; border: 1px solid #d5e8d7; border-radius: 9px; color: #39744c; background: #f4fbf4; font-size: 12px; }
+.dosa-one-completion .dosa-one-continue-row { width: min(100%,520px); }
+.dosa-one-diagnostics { gap: 16px; }
+.dosa-one-command-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 9px; margin-top: 14px; }
+.dosa-one-command-grid button { min-height: 43px; padding: 8px 10px; border: 1px solid #e7dcc9; border-radius: 9px; color: #5d4e39; background: #fffdf8; font-size: 11px; font-weight: 700; }
+.dosa-one-command-grid button:hover:not(:disabled) { border-color: #d7943a; background: #fff7e8; }
+.dosa-one-command-grid button:disabled { opacity: .45; }
+.dosa-one-button.diagnostic-stop { margin-top: 13px; }
+.dosa-one-timing-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 9px; margin-top: 14px; }
+.dosa-one-timing-grid > div { display: flex; justify-content: space-between; gap: 8px; padding: 10px; border: 1px solid #eee4d4; border-radius: 9px; color: #7e705f; background: #fffdf8; font-size: 10px; text-transform: capitalize; }
+.dosa-one-timing-grid strong { color: #55432e; white-space: nowrap; }
+.dosa-one-diagnostics .page-content { padding: 0; }
+.dosa-one-diagnostics .machine-status-panel,
+.dosa-one-diagnostics .axis-monitor-card,
+.dosa-one-diagnostics .machine-axis-overview,
+.dosa-one-diagnostics .serial-monitor-summary,
+.dosa-one-diagnostics .live-log-card,
+.dosa-one-diagnostics .settings-card,
+.dosa-one-diagnostics .settings-connection-card,
+.dosa-one-diagnostics .settings-info-card { border-color: #e8dfd1; background: #fffcf6; box-shadow: 0 9px 28px rgba(74,54,30,.045); }
+.dosa-one-diagnostics .serial-log-terminal { background: #29241e; }
+.dosa-one-diagnostics .page-content { margin: 0; }
+.dosa-one-diagnostics .settings-page,.dosa-one-diagnostics .monitoring-page,.dosa-one-diagnostics .serial-monitor-page { gap: 14px; }
+.dosa-one-diagnostics .dosa-one-preview-card { margin: 0; }
+
+@keyframes plateFloat { 0%,100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-8px) rotate(1deg); } }
+@keyframes steamRise { 0%,100% { opacity: 0; transform: translateY(12px) scaleY(.8); } 45% { opacity: .8; } 70% { opacity: .2; transform: translateY(-14px) scaleY(1.2); } }
+@keyframes dosaPageIn { from { opacity: .75; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+@media (max-width: 1100px) {
+  .dosa-one-hero { grid-template-columns: 1fr .75fr; }
+  .dosa-one-hero-copy h2 { font-size: 48px; }
+  .dosa-one-command-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 760px) {
+  .main-content { padding: 93px 15px 20px; }
+  .sidebar { inset: 0 0 auto; width: 100%; height: 68px; flex-direction: row; align-items: center; padding: 7px 10px; }
+  .brand { gap: 5px; padding: 0; }
+  .brand-name { font-size: 10px; }
+  .brand-name span { display: none; }
+  .brand-mark { transform: scale(.8); transform-origin: left center; width: 32px; }
+  .sidebar-machine,.nav-caption,.sidebar-connection-card,.sidebar-footer { display: none; }
+  .sidebar-nav { display: flex; flex: 1 1 auto; justify-content: flex-end; gap: 2px; margin-left: 8px; overflow-x: auto; }
+  .nav-item { display: grid; flex: 0 0 42px; justify-items: center; gap: 0; width: 42px; min-height: 44px; padding: 4px; border-radius: 9px; }
+  .nav-item span:not(.nav-active-mark) { display: none; }
+  .nav-item svg { width: 18px; height: 18px; }
+  .nav-active-mark { top: auto; right: 11px; bottom: 0; left: 11px; width: auto; height: 3px; }
+  .top-header { align-items: flex-start; margin-bottom: 13px; }
+  .header-actions { gap: 5px; }
+  .mode-select select { width: 112px; }
+  .connection-button { gap: 5px; padding: 0 7px; font-size: 10px; }
+  .connection-button svg { display: none; }
+  .dosa-one-hero { grid-template-columns: 1fr; min-height: 0; padding: 28px 22px 18px; }
+  .dosa-one-hero-art { min-height: 245px; }
+  .hero-plate { width: min(57vw,230px); }
+  .hero-note { right: 0; bottom: 0; font-size: 9px; }
+  .dosa-one-review-grid,.dosa-one-cooking-layout { grid-template-columns: 1fr; }
+  .dosa-one-readiness-grid { gap: 8px; }
+  .dosa-one-axis-card { gap: 8px; padding: 12px 8px; }
+  .dosa-one-axis-letter { width: 36px; height: 36px; font-size: 20px; }
+  .dosa-one-axis-card strong { font-size: 11px; }
+  .dosa-one-axis-card small { font-size: 8px; }
+  .machine-status-strip { position: sticky; top: 76px; }
+}
+@media (max-width: 480px) {
+  .main-content { padding-right: 11px; padding-left: 11px; }
+  .page-heading h1 { font-size: 23px; }
+  .page-heading p { font-size: 12px; }
+  .header-actions .mode-select { display: none; }
+  .header-actions .connection-button { max-width: 112px; min-height: 38px; white-space: nowrap; }
+  .connection-button-label { display: none; }
+  .connection-button-compact { display: inline; }
+  .machine-status-strip { padding: 12px; }
+  .machine-status-strip-head { gap: 9px 6px; }
+  .status-connection small, .status-machine-state small, .status-operation small, .status-detail small { font-size: 9px; }
+  .status-connection strong, .status-machine-state strong { font-size: 12px; }
+  .status-operation strong { font-size: 13px; }
+  .status-emergency-stop { width: 92px; min-height: 46px; font-size: 14px; }
+  .status-detail strong { font-size: 12px; }
+  .status-detail em, .status-progress-heading > span, .status-progress > small { font-size: 9px; }
+  .dosa-one-page { gap: 14px; }
+  .dosa-one-hero { padding: 23px 17px 15px; border-radius: 18px; }
+  .dosa-one-hero-copy h2 { font-size: 40px; letter-spacing: -1.5px; }
+  .dosa-one-hero-actions { display: grid; grid-template-columns: 1fr; }
+  .dosa-one-hero-actions .dosa-one-button { width: 100%; }
+  .dosa-one-feature-row { justify-content: flex-start; gap: 10px 16px; }
+  .dosa-one-feature-row span { font-size: 12px; }
+  .dosa-one-readiness-grid { grid-template-columns: 1fr; }
+  .dosa-one-axis-card { padding: 12px; }
+  .dosa-one-axis-card strong { font-size: 14px; }
+  .dosa-one-axis-card small { font-size: 10px; }
+  .dosa-one-size-options { gap: 7px; }
+  .dosa-size-tile { min-height: 162px; padding: 12px 5px; }
+  .dosa-size-disc { width: 64px; height: 64px; }
+  .dosa-size-tile small { font-size: 10px; }
+  .dosa-one-quantity-options { gap: 7px; }
+  .dosa-one-quantity-options button { min-height: 60px; gap: 7px; }
+  .dosa-one-quantity-options button strong { font-size: 24px; }
+  .dosa-one-quantity-options button span { font-size: 14px; }
+  .dosa-one-mixed-row { align-items: flex-start; flex-direction: column; }
+  .dosa-one-mixed-row > div { justify-content: flex-start; width: 100%; }
+  .dosa-one-mixed-row button { min-width: 0; flex: 1; }
+  .dosa-one-action-row { display: grid; }
+  .dosa-one-action-row .dosa-one-button { width: 100%; }
+  .dosa-one-continue-row { align-items: stretch; flex-direction: column; }
+  .dosa-one-continue-row .dosa-one-button { width: 100%; }
+  .dosa-one-command-grid,.dosa-one-timing-grid { grid-template-columns: 1fr; }
+  .dosa-one-preview-footer { font-size: 10px; }
+  .dosa-one-card-heading h2 { font-size: 18px; }
+  .dosa-one-metric { font-size: 10px; }
+  .dosa-one-completion-cards { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  .dosa-one-completion-cards strong { min-width: 0; padding: 12px; font-size: 17px; }
+  .dosa-one-completion-cards strong:last-child { grid-column: 1/-1; }
+  .dosa-one-dose-state { font-size: 13px; }
+  .dosa-one-order-line > small, .dosa-one-disclaimer { font-size: 12px; }
+  .dosa-one-command-grid button { font-size: 13px; }
+  .dosa-one-timing-grid > div { font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dosa-one-page,.hero-plate,.hero-steam { animation: none !important; }
+  .tawa-dosa,.dosa-one-button,.dosa-one-progress span { transition: none !important; }
+}
+@media (max-height: 520px) and (min-width: 761px) {
+  .sidebar { overflow-y: auto; padding-top: 12px; padding-bottom: 12px; }
+  .sidebar-machine { margin-top: 16px; margin-bottom: 12px; }
+  .sidebar-nav { flex: 0 0 auto; margin-top: 12px; }
+  .sidebar-footer { margin-top: 14px; }
+}

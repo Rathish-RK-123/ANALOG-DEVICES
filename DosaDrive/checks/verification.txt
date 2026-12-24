@@ -1,0 +1,13 @@
+STEP/00_DosaDrive.step 91 valid solids
+STEP/01_Head.step 32 valid solids
+STEP/02_Rotor.step 28 valid solids
+STEP/03_Reduction.step 31 valid solids
+35 STLs checked. Single closed volumes.
+Exact common volume spindle vs H090-608ZZ 0.0 mm3
+Exact common volume spindle vs H091-608ZZ 0.0 mm3
+mesh 15 45 0.11852949450431388
+Pitch center 45 ratio 3.0 min planar distance 0.11852949450431388
+mesh 14 42 0.14576535330509985
+Pitch center 56 ratio 3.0 min planar distance 0.14576535330509985
+Input/output 9.0 same direction. Output bore, spindle, front & rear bearing design axes (0,0).
+All values nominal. Excludes print deviations, loads and compliant tubing.

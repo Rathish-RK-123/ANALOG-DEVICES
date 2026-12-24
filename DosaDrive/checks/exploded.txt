@@ -1,0 +1,3 @@
+01_Head 32 valid exploded solids
+02_Rotor 28 valid exploded solids
+03_Reduction 31 valid exploded solids

@@ -1,16 +1,19 @@
 /* MAX32690 EvKit_V1: three TMC2209 step/dir axes over UART2.
- * DOSA: align the nozzle, run the pump relay for five seconds, spread, and return.
- * SPIRAL: spread and return without dispensing.
- * CENTER: acknowledge that the spreader is at the starting pose.
+ * [N] SMALL|LARGE, DOSA: prepare N (1..3, default 1) dosas of 100 mm (SMALL) or
+ *          125 mm (LARGE) diameter with a 25 mm clear gap; DOSA = 1 LARGE. Each
+ *          command needs Enter (CR or LF). Nozzle, relay for five seconds,
+ *          spread and return for each dosa, then back to the calibrated start.
+ * SPIRAL: spread (48 mm radius) and return without dispensing.
+ * CENTER: set the manually positioned XYZ pose as the new calibration center.
  * MOVE X|Y|Z|ALL CW|CCW <pulses> <low_us>, STOP, PING, STATUS.
  * Single-word commands work without a line ending.
  *
  * X/Y/Z limit-switch homing (X_HOMING_ENABLED). All three axes start together,
  * each touches its switch ONCE, stops, and all return together. Cruise periods
  * are planned from each axis's travel so that they arrive at the same time.
- * PY       calibrate: home, return by the measured counts, save X/Y offsets.
- * HOME     home, then return X/Y by the saved offsets and Z by its measured count.
- * PZ       retry the Z-only measurement (X/Y must be calibrated and centered).
+ * PY       calibrate XYZ: seek each limit once, return by measured counts, save XYZ offsets.
+ * HOME     home, then return all axes by saved XYZ offsets.
+ * PZ       legacy Z-only measurement; use PY for full XYZ calibration.
  * HSTAT    homing status, switch level and settings.
  * HCAL     X only: home to the switch and stay there.
  * HJOG CW|CCW <pulses>   calibration jog (switch monitored), then HACCEPT.
@@ -78,7 +81,7 @@
 #define CENTER_X_MM           161.22f
 #define CENTER_Y_MM           161.22f
 
-#define OUTER_RADIUS_MM      48.0f
+#define OUTER_RADIUS_MM      48.0f /* SPIRAL command only */
 #define SPIRAL_TURNS          2.0f
 #define SPIRAL_PITCH          0.5f
 #define BASE_SPEED_RAD_FRAME  0.15f
@@ -93,14 +96,40 @@
 #define Z_DIR_INVERT          0
 #define MAX_SEGMENT_PULSES    200L
 
+/* Multi-dosa layout. Consecutive centres are 2R + 25 mm apart, giving a
+ * 25 mm clear edge-to-edge gap. LARGE is reduced to 125 mm diameter so three
+ * large dosas can fit the reachable staggered layout. Dosa 1 remains at the
+ * calibrated start; dosa 2 uses -70 deg and dosa 3 uses -105 deg. Every centre,
+ * full spiral and nozzle pose is still checked against IK and limit-switch
+ * margins before any motor motion. */
+#define DOSA_SMALL_RADIUS_MM  50.0f
+#define DOSA_LARGE_RADIUS_MM  62.5f
+#define DOSA_EDGE_GAP_MM      25.0f
+#define DOSA_MAX_COUNT        3
+#define DOSA_SMALL_A_COS      0.34202014f  /* cos(-70 deg) */
+#define DOSA_SMALL_A_SIN     (-0.93969262f) /* sin(-70 deg) */
+#define DOSA_SMALL_B_COS      0.34202014f  /* cos(-70 deg) */
+#define DOSA_SMALL_B_SIN     (-0.93969262f) /* sin(-70 deg) */
+#define DOSA_LARGE_A_COS      0.34202014f  /* cos(-70 deg) */
+#define DOSA_LARGE_A_SIN     (-0.93969262f) /* sin(-70 deg) */
+#define DOSA_LARGE_B_COS     (-0.25881905f) /* cos(-105 deg) */
+#define DOSA_LARGE_B_SIN     (-0.96592583f) /* sin(-105 deg) */
+/* A path may bring X or Z no closer than this to its calibrated limit switch. */
+#define DOSA_SWITCH_MARGIN_PULSES 400L
+/* Dosa-to-dosa hops take TRANSFER_MS per this much pitch, so a longer hop is not
+ * squeezed into the same time (the 3-dosa layout this grew from had 156 mm). */
+#define DOSA_REF_PITCH_MM     156.0f
+/* Keep every path point this far inside the arm's reach |L1-l2| .. L1+l2, away
+ * from the straight/folded singularities. */
+#define DOSA_REACH_MARGIN_MM  5.0f
 #define DISPENSE_MS           5000U
 #define SPREADER_Y_PULSES     7000U
-#define Y_CRUISE_LOW_US       600UL
+#define Y_CRUISE_LOW_US       238UL /* about 80% faster than 429 us */
 #define PRE_SPREAD_WAIT_MS    1200U
 #define START_WAIT_MS         3000U
 #define WAIT_SLICE_MS         10U
-#define TRANSFER_MS           600U
-#define RETURN_MS             2000U
+#define TRANSFER_MS           430U  /* was 600; 1.4x faster */
+#define RETURN_MS             1430U /* was 2000; 1.4x faster */
 #define TRANSITION_SLICE_MS   10U
 
 /* ---- X-axis limit-switch homing: configuration --------------------------
@@ -148,13 +177,13 @@
 #define Y_LIMIT_PIN_NAME   "P0.7"
 #define Y_HOME_CW          0
 #define Y_LIMIT_ACTIVE_LEVEL 1
-#define Y_HOME_RETURN_LOW_US 176UL /* fastest Y return */
-/* Fastest Y seek. The planner only ever slows an axis down from its fastest
- * value so that all three arrive together. Y ramps at Y_SEEK_ACCEL. */
+#define Y_HOME_RETURN_LOW_US 69UL /* about 70% faster than 117 us */
+/* Y seek is 50% faster than the previous 340 us setting. The planner may
+ * slow an axis from its fastest value so all three arrive together. */
 #ifndef Y_FAST_SEEK_LOW_US
-#define Y_FAST_SEEK_LOW_US     340UL
+#define Y_FAST_SEEK_LOW_US     134UL
 #endif
-#define Y_FAST_SEEK_MIN_LOW_US 340UL  /* fastest value HSET YSEEK accepts */
+#define Y_FAST_SEEK_MIN_LOW_US 134UL /* fastest value HSET YSEEK accepts */
 #define Y_SEEK_ACCEL           3000.0f /* pulses/s per second */
 /* Large fail-safe ceiling, not the normal stopping point. Normal Y homing stops immediately when the limit switch is detected. Set this to the measured maximum safe mechanical travel before operation. */
 #ifndef Y_HOME_EMERGENCY_PULSES
@@ -169,9 +198,9 @@
 #define Z_LIMIT_PIN_NAME "P2.8"
 #define Z_LIMIT_ACTIVE_LEVEL 1
 #define Z_HOME_CW 0 /* verified by user: CCW moves Z toward its switch */
-#define Z_CAL_LOW_US 600UL
+#define Z_CAL_LOW_US 235UL /* about 70% faster than 400 us */
 #define Z_CAL_TIMEOUT_MS 120000UL /* fault protection only; no travel-distance target */
-#define Z_SEEK_MIN_LOW_US 400UL   /* fastest value HSET ZSEEK / ZRETURN accepts */
+#define Z_SEEK_MIN_LOW_US 235UL   /* fastest value HSET ZSEEK / ZRETURN accepts */
 /* Fault ceiling: about one Z output revolution (measured travel 17297). */
 #define Z_HOME_EMERGENCY_PULSES 31000UL
 #define Z_HOME_RELEASE_MAX_PULSES 1000UL
@@ -195,11 +224,12 @@
 
 #define X_PULSES_FRAC(d)  ((uint32_t)(X_PULSES_PER_REV / (d)))
 
-/* X homing speeds, as the STEP low time. One pulse takes HIGH_US + low time, so
+/* X homing speeds, as the STEP low time. Seek and return defaults are 50%
+ * faster than the previous settings. One pulse takes HIGH_US + low time, so
  * speed = 1000000 / (HIGH_US + low) pulses/s. Moves still ramp from
  * START_LOW_US. TMC2209 needs only about 100 ns for STEP high and low. */
-#define HOME_SEEK_LOW_US        1134UL  /* fastest X seek; HSET SPEED */
-#define HOME_RETURN_LOW_US       628UL  /* fastest X return */
+#define HOME_SEEK_LOW_US         445UL  /* about 70% faster than 756 us */
+#define HOME_RETURN_LOW_US      246UL  /* about 70% faster than 419 us */
 #define HOME_SEEK_MIN_LOW_US     400UL  /* fastest value HSET SPEED accepts */
 #define HOME_DEBOUNCE_US        3000UL  /* switch must stay in a state this long (min 2 samples) */
 #define HOME_REST_SAMPLES        20U    /* 1 ms apart, taken before any motion */
@@ -252,6 +282,12 @@ typedef struct {
     int32_t z;
 } joint_steps_t;
 
+typedef struct {
+    float x, y;               /* spiral centre, mm */
+    joint_steps_t center, nozzle;
+    joint_steps_t lo;         /* lowest X and Z steps of centre, spiral and nozzle */
+} dosa_pos_t;
+
 static const axis_t axes[3] = {
     { MXC_GPIO0, X_STEP, X_DIR },
     { MXC_GPIO2, Y_STEP, Y_DIR },
@@ -262,7 +298,10 @@ static char rxbuf[96];
 static unsigned rxlen;
 static int rx_overflow;
 static volatile int stop_requested;
-static int at_center = 1; /* Start with the manually established spreader pose. */
+static int at_center = 1; /* Software pose flag; CENTER confirms the manual physical pose. */
+#if X_HOMING_ENABLED
+static int center_commanded;
+#endif
 
 #if X_HOMING_ENABLED
 static volatile int guard_tripped;
@@ -691,20 +730,22 @@ static uint32_t cal_offset;
 
 /* ---- saved calibration ---------------------------------------------------- */
 /* Last 16 KB page of flash bank 0, excluded from the program by
- * max32690_cal.ld. Version 2 stores both axis offsets in one 32-byte record.
- * A version-1 X-only record is intentionally rejected: run PY once to calibrate
- * and save BOTH axes before automatic startup homing is enabled. */
+ * max32690_cal.ld. Append version-3 XYZ records without erasing the last
+ * verified calibration. The original record at the first slot still works.
+ * Older records are rejected: run CENTER, then PY to calibrate and save XYZ. */
 #define CAL_FLASH_ADDR 0x102FC000UL
+#define CAL_FLASH_SIZE 0x4000UL
 #define CAL_MAGIC      0x4C414358UL /* "XCAL" */
-#define CAL_VERSION    2UL
+#define CAL_VERSION    3UL
 #ifndef AUTO_HOME_ON_BOOT
-#define AUTO_HOME_ON_BOOT 1
+#define AUTO_HOME_ON_BOOT 0
 #endif
 
 typedef struct {
-    uint32_t magic, version, x_offset, y_offset, crc;
-    uint32_t reserved[3]; /* 32-byte aligned record; reserved words are zero. */
+    uint32_t magic, version, x_offset, y_offset, z_offset, crc;
+    uint32_t reserved[2]; /* 32-byte aligned record; reserved words are zero. */
 } cal_record_t;
+_Static_assert(sizeof(cal_record_t) == 32, "calibration record must remain 32 bytes");
 typedef enum { CAL_VALID, CAL_NOT_FOUND, CAL_BAD_VERSION, CAL_BAD_CRC, CAL_BAD_VALUE } cal_state_t;
 
 static const char *const cal_state_text[] = {
@@ -722,48 +763,94 @@ static uint32_t crc32(const void *data, size_t len)
     return ~c;
 }
 
-static cal_state_t cal_load(uint32_t *x_offset, uint32_t *y_offset)
+static cal_state_t cal_validate(const cal_record_t *r)
 {
-    cal_record_t r;
-    MXC_FLC_Read(CAL_FLASH_ADDR, &r, sizeof(r));
-    if (r.magic != CAL_MAGIC) return CAL_NOT_FOUND;
-    if (r.version != CAL_VERSION) return CAL_BAD_VERSION;
-    if (r.crc != crc32(&r, offsetof(cal_record_t, crc))) return CAL_BAD_CRC;
-    if (r.x_offset == 0 || r.x_offset > HOME_TRAVEL_ABS_MAX ||
-        r.y_offset == 0 || r.y_offset > Y_HOME_TRAVEL_ABS_MAX) return CAL_BAD_VALUE;
-    *x_offset = r.x_offset;
-    *y_offset = r.y_offset;
+    if (r->magic != CAL_MAGIC) return CAL_NOT_FOUND;
+    if (r->version != CAL_VERSION) return CAL_BAD_VERSION;
+    if (r->crc != crc32(r, offsetof(cal_record_t, crc))) return CAL_BAD_CRC;
+    if (r->x_offset == 0 || r->x_offset > HOME_TRAVEL_ABS_MAX ||
+        r->y_offset == 0 || r->y_offset > Y_HOME_TRAVEL_ABS_MAX ||
+        r->z_offset == 0 || r->z_offset > Z_HOME_EMERGENCY_PULSES) return CAL_BAD_VALUE;
     return CAL_VALID;
 }
 
-/* Erase the reserved page and write the complete dual-axis record. */
-static int cal_flash(cal_record_t *rec)
+static int cal_slot_erased(const cal_record_t *rec)
+{
+    const uint8_t *bytes = (const uint8_t *)rec;
+    for (size_t i = 0; i < sizeof(*rec); i++)
+        if (bytes[i] != UINT8_MAX) return 0;
+    return 1;
+}
+
+/* Scan newest first. A record interrupted during programming is skipped.
+ * Append only beyond the last occupied slot, even if that slot was invalid. */
+static cal_state_t cal_find(cal_record_t *rec, uint32_t *next)
+{
+    cal_state_t last = CAL_NOT_FOUND;
+    const uint32_t end = CAL_FLASH_ADDR + CAL_FLASH_SIZE;
+    *next = CAL_FLASH_ADDR;
+    for (uint32_t addr = end; addr > CAL_FLASH_ADDR;) {
+        addr -= sizeof(*rec);
+        MXC_FLC_Read(addr, rec, sizeof(*rec));
+        if (cal_slot_erased(rec)) continue;
+        if (*next == CAL_FLASH_ADDR) *next = addr + sizeof(*rec);
+        const cal_state_t state = cal_validate(rec);
+        if (state == CAL_VALID) return state;
+        if (last == CAL_NOT_FOUND) last = state;
+    }
+    return last;
+}
+
+static cal_state_t cal_load(uint32_t *x_offset, uint32_t *y_offset, uint32_t *z_offset)
+{
+    cal_record_t rec;
+    uint32_t next;
+    const cal_state_t state = cal_find(&rec, &next);
+    if (state == CAL_VALID) {
+        *x_offset = rec.x_offset;
+        *y_offset = rec.y_offset;
+        *z_offset = rec.z_offset;
+    }
+    return state;
+}
+
+/* Erasure is reserved for CALCLEAR. PY programs an unused aligned slot. */
+static int cal_flash(uint32_t addr, cal_record_t *rec)
 {
     __disable_irq();
     MXC_ICC_Disable(MXC_ICC0);
-    int err = MXC_FLC_PageErase(CAL_FLASH_ADDR);
-    if (err == E_NO_ERROR && rec)
-        err = MXC_FLC_Write(CAL_FLASH_ADDR, sizeof(*rec), (uint32_t *)rec);
+    const int err = rec ? MXC_FLC_Write(addr, sizeof(*rec), (uint32_t *)rec)
+                        : MXC_FLC_PageErase(addr);
     MXC_ICC_Enable(MXC_ICC0);
     __enable_irq();
     return err == E_NO_ERROR;
 }
 
-static int cal_save(uint32_t x_offset, uint32_t y_offset)
+static int cal_save(uint32_t x_offset, uint32_t y_offset, uint32_t z_offset)
 {
-    uint32_t sx = 0, sy = 0;
-    if (cal_load(&sx, &sy) == CAL_VALID && sx == x_offset && sy == y_offset) {
-        send_text("BOTH AXIS CALIBRATIONS ALREADY SAVED; NO FLASH WRITE\r\n");
+    cal_record_t saved;
+    uint32_t next;
+    if (cal_find(&saved, &next) == CAL_VALID &&
+        saved.x_offset == x_offset && saved.y_offset == y_offset && saved.z_offset == z_offset) {
+        send_text("XYZ CALIBRATIONS ALREADY SAVED; NO FLASH WRITE\r\n");
         return 1;
     }
-    cal_record_t r = { CAL_MAGIC, CAL_VERSION, x_offset, y_offset, 0, {0, 0, 0} };
+    cal_record_t r = { CAL_MAGIC, CAL_VERSION, x_offset, y_offset, z_offset, 0, {0, 0} };
     r.crc = crc32(&r, offsetof(cal_record_t, crc));
-    sx = sy = 0;
-    if (cal_flash(&r) && cal_load(&sx, &sy) == CAL_VALID &&
-        sx == x_offset && sy == y_offset)
-        send_text("X AND Y CALIBRATIONS SAVED TO FLASH AND VERIFIED\r\n");
+    if (next == CAL_FLASH_ADDR + CAL_FLASH_SIZE) {
+        send_text("ERR CALIBRATION STORAGE FULL; EXISTING RECORD KEPT\r\n");
+        return 0;
+    }
+    if (cal_validate(&r) != CAL_VALID) {
+        send_text("ERR MEASURED CALIBRATION OFFSETS OUT OF RANGE\r\n");
+        return 0;
+    }
+    const int written = cal_flash(next, &r);
+    MXC_FLC_Read(next, &saved, sizeof(saved));
+    if (written && !memcmp(&r, &saved, sizeof(r)))
+        send_text("X, Y AND Z CALIBRATIONS SAVED TO FLASH AND VERIFIED\r\n");
     else {
-        send_text("ERR FLASH SAVE/VERIFY FAILED; CALIBRATIONS REMAIN RAM ONLY\r\n");
+        send_text("ERR FLASH SAVE/VERIFY FAILED\r\n");
         return 0;
     }
     return 1;
@@ -771,13 +858,17 @@ static int cal_save(uint32_t x_offset, uint32_t y_offset)
 
 static void cmd_calclear(void)
 {
-    uint32_t sx = 0, sy = 0;
+    cal_record_t rec;
+    uint32_t next;
     home_offset_ok = 0;
     y_home_offset_ok = 0;
     startup_home_ready = 0;
     y_startup_ready = 0;
-    if (cal_flash(NULL) && cal_load(&sx, &sy) == CAL_NOT_FOUND)
-        send_text("SAVED X/Y CALIBRATIONS CLEARED; RUN PY\r\n");
+    z_last_dist = 0;
+    center_commanded = 0;
+    if (cal_flash(CAL_FLASH_ADDR, NULL) && cal_find(&rec, &next) == CAL_NOT_FOUND &&
+        next == CAL_FLASH_ADDR)
+        send_text("SAVED XYZ CALIBRATIONS CLEARED; SEND CENTER THEN PY\r\n");
     else
         send_text("ERR CALIBRATION CLEAR FAILED\r\n");
 }
@@ -865,12 +956,16 @@ static void home_report(home_result_t r)
 static int home_cycle_precheck(int with_batter)
 {
     if (!CYCLE_NEEDS_HOMING(with_batter)) return 1;
-    if (!limit_gpio_ok || !y_limit_gpio_ok) {
-        send_text("ERR X/Y HOME LIMIT GPIO NOT READY; NO MOTION\r\n");
+    if (center_commanded) {
+        send_text("ERR RECALIBRATION PENDING; SEND PY TO SAVE OR HOME TO USE SAVED OFFSETS; NO MOTION\r\n");
         return 0;
     }
-    if (!home_offset_ok || !y_home_offset_ok) {
-        send_text("ERR X/Y OFFSETS NOT CALIBRATED; SEND PY; NO MOTION\r\n");
+    if (!limit_gpio_ok || !y_limit_gpio_ok || !z_limit_gpio_ok) {
+        send_text("ERR XYZ HOME LIMIT GPIO NOT READY; NO MOTION\r\n");
+        return 0;
+    }
+    if (!home_offset_ok || !y_home_offset_ok || !z_last_dist) {
+        send_text("ERR XYZ OFFSETS NOT CALIBRATED; SEND CENTER THEN PY; NO MOTION\r\n");
         return 0;
     }
     return 1;
@@ -1358,8 +1453,8 @@ static home_result_t dual_sequence(ax_t *x, ax_t *y, ax_t *z, int calibrating)
     if (!limit_gpio_ok || !y_limit_gpio_ok || !z_limit_gpio_ok || !timer_hw_ok ||
         home_seek_us < HOME_SEEK_MIN_LOW_US || home_seek_us > MAX_LOW_US ||
         home_emergency == 0 || home_emergency > HOME_TRAVEL_ABS_MAX ||
-        y_return_us < MIN_LOW_US || y_return_us > MAX_LOW_US ||
-        (!calibrating && (!home_offset_ok || !y_home_offset_ok || !home_offset || !y_home_offset)))
+        y_return_us < 60UL || y_return_us > MAX_LOW_US ||
+        (!calibrating && (!home_offset_ok || !y_home_offset_ok || !home_offset || !y_home_offset || !z_last_dist)))
         return HOME_E_CONFIG;
     r = all_window(ax, 0, HOME_REST_SAMPLES, HOME_E_ACTIVE_AT_START);
     if (r != HOME_OK) return r;
@@ -1405,13 +1500,15 @@ static home_result_t dual_sequence(ax_t *x, ax_t *y, ax_t *z, int calibrating)
                  (unsigned long)home_offset);
         send_fmt("Y DISTANCE %lu CALIBRATED %lu\r\n", (unsigned long)y->dist,
                  (unsigned long)y_home_offset);
+        send_fmt("Z DISTANCE %lu CALIBRATED %lu\r\n", (unsigned long)z->dist,
+                 (unsigned long)z_last_dist);
     }
     send_fmt("Z CALIBRATED DISTANCE: %lu PULSES\r\n", (unsigned long)z->dist);
 
     const uint32_t back[3] = {
         calibrating ? x->dist : home_offset,
         calibrating ? y->dist : y_home_offset,
-        z->dist
+        calibrating ? z->dist : z_last_dist
     };
     cruise[0] = x->return_us;
     cruise[1] = y->return_us;
@@ -1430,12 +1527,12 @@ static home_result_t dual_sequence(ax_t *x, ax_t *y, ax_t *z, int calibrating)
     sync_report(ax, 1);
     if (!home_wait_ms(HOME_SETTLE_MS)) return HOME_E_STOPPED;
     r = all_window(ax, 0, HOME_CONFIRM_SAMPLES, HOME_E_RETURN_HIT);
-    if (r == HOME_OK) z_last_dist = z->dist;
+    if (r == HOME_OK && calibrating) z_last_dist = z->dist;
     return r;
 }
 
-/* calibrating: take the measured start-to-switch distances as the new
- * X/Y offsets. Otherwise return X/Y by the saved offsets. 1 = all at the start. */
+/* calibrating: take measured XYZ start-to-switch distances as new offsets.
+ * Otherwise return all axes by their saved offsets. 1 = all at the start. */
 static int home_dual(int calibrating)
 {
     ax_t x = {
@@ -1464,7 +1561,7 @@ static int home_dual(int calibrating)
     home_busy = 1;
     x_ref_valid = 0;
     y_ref_valid = 0;
-    send_text(calibrating ? "DUAL-AXIS CALIBRATION STARTED\r\n" : "DUAL-AXIS HOMING STARTED\r\n");
+    send_text(calibrating ? "XYZ CALIBRATION STARTED\r\n" : "XYZ HOMING STARTED\r\n");
     const home_result_t r = dual_sequence(&x, &y, &z, calibrating);
     home_n_seek = x.seek;
     home_glitches = x.glitches;
@@ -1473,16 +1570,21 @@ static int home_dual(int calibrating)
     home_busy = 0;
 
     if (r != HOME_OK) {
+        at_center = 0;
         x_ref_valid = 0;
         y_ref_valid = 0;
-        home_offset_ok = 0;   /* DOSA/SPIRAL stay blocked until PY or reboot */
-        y_home_offset_ok = 0;
+        if (calibrating) {
+            home_offset_ok = 0;
+            y_home_offset_ok = 0;
+            z_last_dist = 0;
+        }
         home_report(r);
         return 0;
     }
     if (calibrating) {
         home_offset = x.dist;
         y_home_offset = y.dist;
+        z_last_dist = z.dist;
         home_offset_ok = y_home_offset_ok = 1;
     }
     at_center = 1; /* all back at the start by pulse count (open loop) */
@@ -1500,39 +1602,52 @@ static void cmd_home(void)
     stop_requested = 0;
     startup_home_ready = 0;
     y_startup_ready = 0;
-    if (!home_offset_ok || !y_home_offset_ok) {
-        send_text("ERR BOTH AXIS OFFSETS REQUIRED; RUN PY\r\n");
+    if (center_commanded || !home_offset_ok || !y_home_offset_ok || !z_last_dist) {
+        if (cal_load(&home_offset, &y_home_offset, &z_last_dist) == CAL_VALID)
+            home_offset_ok = y_home_offset_ok = 1;
+    }
+    if (!home_offset_ok || !y_home_offset_ok || !z_last_dist) {
+        send_text("ERR XYZ OFFSETS REQUIRED; SEND CENTER THEN PY\r\n");
         return;
     }
-    if (home_both_axes()) send_text("HOME OK; X, Y AND Z AT ORIGINAL START\r\n");
-    else send_text("ERR DUAL-AXIS HOMING FAILED; DOSA DISABLED\r\n");
+    if (home_both_axes()) {
+        center_commanded = 0;
+        send_text("HOME OK; X, Y AND Z AT ORIGINAL START\r\n");
+    } else {
+        send_text("ERR XYZ HOMING FAILED; CHECK SWITCHES AND RETRY HOME\r\n");
+    }
 }
 
-/* PY: any earlier calibration is discarded first, so DOSA/SPIRAL stay blocked
- * unless this run succeeds completely. */
+/* PY replaces saved offsets only after CENTER and a successful XYZ measurement. */
 static void cmd_py(void)
 {
+    if (!at_center || !center_commanded) {
+        send_text("ERR POSITION ALL THREE AXES AT THE DESIRED START POSE, THEN SEND CENTER BEFORE PY\r\n");
+        return;
+    }
     stop_requested = 0;
     startup_home_ready = 0;
     y_startup_ready = 0;
     cal_active = 0;
     home_offset_ok = 0;
     y_home_offset_ok = 0;
+    z_last_dist = 0;
     x_ref_valid = 0;
     y_ref_valid = 0;
-    if (!at_center) {
-        send_text("ERR ARM NOT AT ORIGINAL START POSE; POSITION BOTH AXES BY HAND AND SEND CENTER\r\n");
-        return;
-    }
     if (!home_dual(1)) {
-        send_text("DUAL-AXIS CALIBRATION FAILED; DOSA DISABLED; CHECK POSITION BEFORE RETRY\r\n");
+        send_text("XYZ CALIBRATION FAILED; DOSA DISABLED; CHECK POSITION BEFORE RETRY\r\n");
         return;
     }
-    if (cal_save(home_offset, y_home_offset))
-        send_text("DUAL-AXIS CALIBRATION SUCCESS; BOTH OFFSETS PERSISTED\r\n");
-    else
-        send_text("DUAL-AXIS CALIBRATION WORKED IN RAM ONLY; DO NOT RESET; FLASH SAVE FAILED\r\n");
-    send_text("XYZ CALIBRATION SUCCESS; ALL THREE AXES RETURNED TO CENTER\r\n");
+    if (cal_save(home_offset, y_home_offset, z_last_dist)) {
+        center_commanded = 0;
+        send_text("XYZ CALIBRATION SUCCESS; ALL THREE OFFSETS PERSISTED\r\n");
+        send_text("ALL THREE AXES RETURNED TO SAVED CENTER POSITION\r\n");
+    } else {
+        home_offset_ok = y_home_offset_ok = 0;
+        z_last_dist = 0;
+        x_ref_valid = y_ref_valid = 0;
+        send_text("ERR NEW CENTER NOT SAVED; DOSA DISABLED; USE HOME TO RETRY THE SAVED CENTER\r\n");
+    }
 }
 
 static void cmd_hstat(void)
@@ -1553,11 +1668,11 @@ static void cmd_hstat(void)
              (unsigned long)home_timeout_ms);
     send_fmt("HOME LAST SEEK=%lu GLITCH=%lu TIMER=%s\r\n", (unsigned long)home_n_seek,
              (unsigned long)home_glitches, timer_hw_ok ? "TMR0" : "NOMINAL");
-    uint32_t saved_x = 0, saved_y = 0;
-    const cal_state_t c = cal_load(&saved_x, &saved_y);
-    send_fmt("FLASH=%s X_OFFSET=%lu Y_OFFSET=%lu ADDR=0x%08lX AUTO_HOME=%s\r\n",
+    uint32_t saved_x = 0, saved_y = 0, saved_z = 0;
+    const cal_state_t c = cal_load(&saved_x, &saved_y, &saved_z);
+    send_fmt("FLASH=%s X_OFFSET=%lu Y_OFFSET=%lu Z_OFFSET=%lu ADDR=0x%08lX AUTO_HOME=%s\r\n",
              cal_state_text[c], (unsigned long)saved_x, (unsigned long)saved_y,
-             (unsigned long)CAL_FLASH_ADDR, AUTO_HOME_ON_BOOT ? "ON" : "OFF");
+             (unsigned long)saved_z, (unsigned long)CAL_FLASH_ADDR, AUTO_HOME_ON_BOOT ? "ON" : "OFF");
     send_fmt("Y SWITCH=%s PIN=%s GPIO=%s HOME_DIR=CCW Y_OFFSET_OK=%s\r\n",
              y_limit_active() ? "ACTIVE" : "RELEASED", Y_LIMIT_PIN_NAME,
              y_limit_gpio_ok ? "OK" : "FAILED", y_home_offset_ok ? "YES" : "NO");
@@ -1637,7 +1752,7 @@ static void cmd_hargs(const char *cmd)
             home_seek_us = v;
         } else if (!strcmp(word, "YSEEK") && v >= Y_FAST_SEEK_MIN_LOW_US && v <= MAX_LOW_US) {
             y_seek_us = v;
-        } else if (!strcmp(word, "YRETURN") && v >= MIN_LOW_US && v <= MAX_LOW_US) {
+        } else if (!strcmp(word, "YRETURN") && v >= 60UL && v <= MAX_LOW_US) {
             y_return_us = v;
         } else if (!strcmp(word, "ZSEEK") && v >= Z_SEEK_MIN_LOW_US && v <= MAX_LOW_US) {
             z_seek_us = v;
@@ -1762,7 +1877,7 @@ static int spiral_segment(int32_t dx, int32_t dz, int32_t ticks, uint32_t low_us
     for (int32_t i = 0; i < ticks; ++i) {
         poll_uart(1);
         if (stop_requested) return 0;
-        if (nx && x_cw) {
+        if (nx && x_cw == X_HOME_CW) { /* moving toward the X limit switch */
             if (limit_guard_hit()) return 0;
         } else {
             limit_guard_reset();
@@ -1782,11 +1897,23 @@ static int spiral_segment(int32_t dx, int32_t dz, int32_t ticks, uint32_t low_us
     return 1;
 }
 
-/* The outward spiral and full closing circle use the original path and timing. */
-static int walk_spiral(int execute, joint_steps_t *end_pose)
+/* The point must be inside the arm's reach for effective link length l2, with
+ * DOSA_REACH_MARGIN_MM to spare at both ends. */
+static int reach_ok(float x, float y, float l2)
+{
+    const float d2 = x*x + y*y;
+    const float lo = fabsf(L1_MM - l2) + DOSA_REACH_MARGIN_MM;
+    const float hi = L1_MM + l2 - DOSA_REACH_MARGIN_MM;
+    return d2 >= lo*lo && d2 <= hi*hi;
+}
+
+/* The outward spiral and full closing circle use the original path and timing,
+ * scaled to `radius`, around (cx, cy). execute = 0 only validates the path. */
+static int walk_spiral(int execute, float cx, float cy, float radius,
+                       joint_steps_t *end_pose, joint_steps_t *lo)
 {
     float previous, elbow;
-    if (!solve_ik(CENTER_X_MM, CENTER_Y_MM, L2_MM, &previous, &elbow)) return -1;
+    if (!reach_ok(cx, cy, L2_MM) || !solve_ik(cx, cy, L2_MM, &previous, &elbow)) return -1;
     int32_t x_steps = to_steps(previous, X_PULSES_PER_REV);
     int32_t z_steps = to_steps(elbow, Z_PULSES_PER_REV);
     const float spiral_end = SPIRAL_TURNS*2.0f*PI;
@@ -1798,13 +1925,12 @@ static int walk_spiral(int execute, joint_steps_t *end_pose)
         for (int i = 1; i <= segments; ++i) {
             float theta = fminf(i*PATH_STEP_RAD, end);
             float progress = phase ? 1.0f : theta/spiral_end;
-            float radius = phase ? OUTER_RADIUS_MM :
-                           OUTER_RADIUS_MM*powf(progress, SPIRAL_PITCH);
+            float rad = phase ? radius : radius*powf(progress, SPIRAL_PITCH);
             float angle = phase ? spiral_end + theta : theta;
-            float x = CENTER_X_MM + radius*cosf(angle);
-            float y = CENTER_Y_MM + radius*sinf(angle);
+            float x = cx + rad*cosf(angle);
+            float y = cy + rad*sinf(angle);
             float shoulder;
-            if (!solve_ik(x, y, L2_MM, &shoulder, &elbow)) return -1;
+            if (!reach_ok(x, y, L2_MM) || !solve_ik(x, y, L2_MM, &shoulder, &elbow)) return -1;
             shoulder = unwrap(shoulder, previous);
 
             int32_t next_x = to_steps(shoulder, X_PULSES_PER_REV);
@@ -1833,6 +1959,10 @@ static int walk_spiral(int execute, joint_steps_t *end_pose)
             }
             x_steps = next_x;
             z_steps = next_z;
+            if (lo) {
+                if (x_steps < lo->x) lo->x = x_steps;
+                if (z_steps < lo->z) lo->z = z_steps;
+            }
             previous = shoulder;
             old_theta = theta;
         }
@@ -1898,15 +2028,15 @@ static int dispense_batter(void)
     return !stop_requested;
 }
 
-static int run_motion(int with_batter, joint_steps_t center, joint_steps_t nozzle)
+static int run_motion(int with_batter, const dosa_pos_t *d, float radius)
 {
     if (with_batter) {
         send_text("MOVING NOZZLE TO CENTER\r\n");
-        if (!move_between(center, nozzle, TRANSFER_MS)) return 0;
+        if (!move_between(d->center, d->nozzle, TRANSFER_MS)) return 0;
         int result = dispense_batter();
         if (result != 1) return result;
         send_text("MOVING SPREADER TO CENTER\r\n");
-        if (!move_between(nozzle, center, TRANSFER_MS)) return 0;
+        if (!move_between(d->nozzle, d->center, TRANSFER_MS)) return 0;
         send_text("MOVING Y CW\r\n");
         if (!move_axes(Y_AXIS_MASK, 1, SPREADER_Y_PULSES, Y_CRUISE_LOW_US)) return 0;
         if (!wait_or_stop(PRE_SPREAD_WAIT_MS)) return 0;
@@ -1914,48 +2044,134 @@ static int run_motion(int with_batter, joint_steps_t center, joint_steps_t nozzl
 
     send_text("SPIRAL SPREADING\r\n");
     joint_steps_t end_pose;
-    int result = walk_spiral(1, &end_pose);
+    int result = walk_spiral(1, d->x, d->y, radius, &end_pose, NULL);
     if (result != 1) return result;
     if (with_batter) {
         send_text("MOVING Y CCW\r\n");
         if (!move_axes(Y_AXIS_MASK, 0, SPREADER_Y_PULSES, Y_CRUISE_LOW_US)) return 0;
     }
     send_text("RETURNING TO START\r\n");
-    return move_between(end_pose, center, RETURN_MS);
+    return move_between(end_pose, d->center, RETURN_MS);
 }
 
-static void run_cycle(int with_batter, int homed)
+/* Joint-space poses for one dosa centred at d->x, d->y. 1 = ok, 0 = centre or
+ * spiral unreachable, -1 = nozzle pose unreachable. */
+static int make_dosa(dosa_pos_t *d, float radius, int with_nozzle)
 {
-    if (!at_center) {
-        send_text("ERR POSITION SPREADER AT CENTER AND SEND CENTER\r\n");
-        return;
-    }
-
     float shoulder, elbow;
-    joint_steps_t nozzle = { 0, 0 };
-    if (!solve_ik(CENTER_X_MM, CENTER_Y_MM, L2_MM, &shoulder, &elbow) ||
-        walk_spiral(0, NULL) != 1) {
-        send_text("ERR SPIRAL PATH; NO MOTION\r\n");
-        return;
-    }
-    joint_steps_t center = { to_steps(shoulder, X_PULSES_PER_REV),
-                             to_steps(elbow, Z_PULSES_PER_REV) };
-    if (with_batter) {
-        float nozzle_l2 = hypotf(L2_MM, NOZZLE_LATERAL_MM);
-        float nozzle_angle = atan2f(NOZZLE_LATERAL_MM, L2_MM);
-        if (!solve_ik(CENTER_X_MM, CENTER_Y_MM, nozzle_l2, &shoulder, &elbow)) {
-            send_text("ERR NOZZLE POSE; NO MOTION\r\n");
-            return;
-        }
+    if (!reach_ok(d->x, d->y, L2_MM) || !solve_ik(d->x, d->y, L2_MM, &shoulder, &elbow))
+        return 0;
+    d->center = (joint_steps_t){ to_steps(shoulder, X_PULSES_PER_REV),
+                                 to_steps(elbow, Z_PULSES_PER_REV) };
+    d->lo = d->center;
+    if (walk_spiral(0, d->x, d->y, radius, NULL, &d->lo) != 1) return 0;
+    d->nozzle = (joint_steps_t){ 0, 0 };
+    if (with_nozzle) {
+        const float nozzle_l2 = hypotf(L2_MM, NOZZLE_LATERAL_MM);
+        const float nozzle_angle = atan2f(NOZZLE_LATERAL_MM, L2_MM);
+        if (!reach_ok(d->x, d->y, nozzle_l2) ||
+            !solve_ik(d->x, d->y, nozzle_l2, &shoulder, &elbow)) return -1;
         /* IK gives the angle to the nozzle. Recover the physical elbow angle. */
         elbow -= nozzle_angle;
-        nozzle = (joint_steps_t){ to_steps(shoulder, X_PULSES_PER_REV),
-                                  to_steps(elbow, Z_PULSES_PER_REV) };
+        d->nozzle = (joint_steps_t){ to_steps(shoulder, X_PULSES_PER_REV),
+                                     to_steps(elbow, Z_PULSES_PER_REV) };
+        if (d->nozzle.x < d->lo.x) d->lo.x = d->nozzle.x;
+        if (d->nozzle.z < d->lo.z) d->lo.z = d->nozzle.z;
     }
+    return 1;
+}
 
+/* Centres of `count` dosas of the given radius. Consecutive centres are 2R + gap
+ * apart: dosa 2 on heading A from dosa 1, dosa 3 on heading B from dosa 2. */
+static void dosa_layout(dosa_pos_t *d, int count, float radius, int large)
+{
+    const float pitch = 2.0f*radius + DOSA_EDGE_GAP_MM;
+    const float ac = large ? DOSA_LARGE_A_COS : DOSA_SMALL_A_COS;
+    const float as = large ? DOSA_LARGE_A_SIN : DOSA_SMALL_A_SIN;
+    const float bc = large ? DOSA_LARGE_B_COS : DOSA_SMALL_B_COS;
+    const float bs = large ? DOSA_LARGE_B_SIN : DOSA_SMALL_B_SIN;
+    d[0].x = CENTER_X_MM;
+    d[0].y = CENTER_Y_MM;
+    if (count > 1) {
+        d[1].x = d[0].x + pitch*ac;
+        d[1].y = d[0].y + pitch*as;
+    }
+    if (count > 2) {
+        d[2].x = d[1].x + pitch*bc;
+        d[2].y = d[1].y + pitch*bs;
+    }
+}
+
+/* Duration of one hop between neighbouring dosa centres. */
+static uint32_t dosa_hop_ms(float pitch)
+{
+    if (pitch <= DOSA_REF_PITCH_MM) return TRANSFER_MS;
+    /* A whole number of slices, or move_between would stop short of its target. */
+    return TRANSITION_SLICE_MS * (uint32_t)(TRANSFER_MS*pitch/DOSA_REF_PITCH_MM /
+                                            TRANSITION_SLICE_MS + 0.5f);
+}
+
+/* Whole millimetres and tenths, without float printf; v is rounded to 0.1 mm. */
+#define MM10(v)   ((long)lroundf((v)*10.0f))
+#define MM_I(t)   ((t) < 0 ? '-' : ' '), (labs(t)/10), (labs(t)%10)
+#define MM_FMT    "%c%ld.%ld"
+
+/* with_batter = 0: SPIRAL, one 48 mm spread at the start. Otherwise `count`
+ * dosas of the given size. Everything is validated before any motion. */
+static void run_cycle(int with_batter, int homed, int count, int large)
+{
     if (!home_cycle_precheck(with_batter)) return;
 
+    if (!at_center) {
+        send_text("ERR POSITION UNKNOWN; SEND HOME TO RESTORE SAVED CENTER\r\n");
+        return;
+    }
+
+    const float radius = !with_batter ? OUTER_RADIUS_MM
+                       : large ? DOSA_LARGE_RADIUS_MM : DOSA_SMALL_RADIUS_MM;
+    const uint32_t hop_ms = dosa_hop_ms(2.0f*radius + DOSA_EDGE_GAP_MM);
+    dosa_pos_t d[DOSA_MAX_COUNT];
+    dosa_layout(d, count, radius, large);
+    for (int k = 0; k < count; k++) {
+        const int ok = make_dosa(&d[k], radius, with_batter);
+        if (ok != 1) {
+            if (k == 0) {
+                send_text(ok < 0 ? "ERR NOZZLE POSE; NO MOTION\r\n"
+                                 : "ERR SPIRAL PATH; NO MOTION\r\n");
+            } else {
+                send_fmt("ERR DOSA %d OUTSIDE WORKSPACE; NO MOTION\r\n", k + 1);
+                send_fmt("CHECK DOSA %d CENTER X=" MM_FMT " Y=" MM_FMT " MM\r\n", k + 1,
+                         MM_I(MM10(d[k].x)), MM_I(MM10(d[k].y)));
+            }
+            return;
+        }
+    }
+
+#if X_HOMING_ENABLED
+    /* The calibrated offsets are the pulses from the start pose to the X and Z
+     * limit switches. No dosa path may come within the margin of either. */
+    for (int k = 0; k < count; k++) {
+        const long x_travel = (long)d[0].center.x - d[k].lo.x;
+        const long z_travel = (long)d[0].center.z - d[k].lo.z;
+        if (x_travel > (long)home_offset - DOSA_SWITCH_MARGIN_PULSES ||
+            z_travel > (long)z_last_dist - DOSA_SWITCH_MARGIN_PULSES) {
+            send_fmt("ERR DOSA %d PATH REACHES X OR Z LIMIT SWITCH; NO MOTION\r\n", k + 1);
+            send_fmt("NEEDS X=%ld OF %lu, Z=%ld OF %lu PULSES TOWARD SWITCH\r\n", x_travel,
+                     (unsigned long)home_offset, z_travel, (unsigned long)z_last_dist);
+            return;
+        }
+    }
+#endif
+
     stop_requested = 0;
+    if (with_batter) {
+        send_fmt("DOSA PLAN: COUNT=%d SIZE=%s DIAMETER=%d MM; EDGE GAP=%d MM; PITCH=%d MM\r\n",
+                 count, large ? "LARGE" : "SMALL", (int)(2.0f*radius),
+                 (int)DOSA_EDGE_GAP_MM, (int)(2.0f*radius + DOSA_EDGE_GAP_MM));
+        for (int k = 0; k < count; k++)
+            send_fmt("DOSA %d CENTER X=" MM_FMT " Y=" MM_FMT " MM\r\n", k + 1,
+                     MM_I(MM10(d[k].x)), MM_I(MM10(d[k].y)));
+    }
     send_text("ASSUME SPREADER AT (161.22,161.22) MM; START IN 3 S\r\n");
     if (!wait_or_stop(START_WAIT_MS)) {
         send_text("STOPPED\r\n");
@@ -1964,14 +2180,36 @@ static void run_cycle(int with_batter, int homed)
     if (!homed && !home_before_cycle(with_batter)) return;
     limit_guard_reset();
     at_center = 0;
-    int result = run_motion(with_batter, center, nozzle);
-    if (result == 1) {
-        at_center = 1;
-        home_after_cycle();
-        send_text(with_batter ? "DOSA DONE; AT START\r\n" : "SPIRAL DONE; AT START\r\n");
+
+    for (int k = 0; k < count; k++) {
+        if (with_batter) send_fmt("DOSA %d/%d\r\n", k + 1, count);
+        if (k > 0) {
+            send_fmt("MOVING TO DOSA %d\r\n", k + 1);
+            if (!move_between(d[k - 1].center, d[k].center, hop_ms)) {
+                guard_report();
+                send_text("STOPPED\r\n");
+                return;
+            }
+        }
+        const int result = run_motion(with_batter, &d[k], radius);
+        if (result != 1) {
+            if (result == 0) { guard_report(); send_text("STOPPED\r\n"); }
+            else send_text("ERR CYCLE STOPPED\r\n");
+            return;
+        }
     }
-    else if (result == 0) { guard_report(); send_text("STOPPED\r\n"); }
-    else send_text("ERR CYCLE STOPPED\r\n");
+    /* Retrace the transfers back to the calibrated start. */
+    for (int k = count - 1; k > 0; k--) {
+        if (k == count - 1) send_text("RETURNING TO START\r\n");
+        if (!move_between(d[k].center, d[k - 1].center, k == 1 ? RETURN_MS : hop_ms)) {
+            guard_report();
+            send_text("STOPPED\r\n");
+            return;
+        }
+    }
+    at_center = 1;
+    home_after_cycle();
+    send_text(with_batter ? "DOSA DONE; AT START\r\n" : "SPIRAL DONE; AT START\r\n");
 }
 
 static void cmd_pz(void)
@@ -1981,6 +2219,30 @@ static void cmd_pz(void)
         return;
     }
     (void)z_calibrate_from_center();
+}
+
+/* "SMALL", "LARGE", "DOSA" (= LARGE), or "<1-3> SMALL|LARGE", already upper
+ * case and trimmed. Returns 1 and sets count and large for a valid command, -1 for
+ * a malformed one that starts like a dosa command, 0 if it is something else. */
+static int parse_dosa(const char *cmd, int *count, int *large)
+{
+    char a[8], b[8], extra;
+    const int n = sscanf(cmd, "%7s %7s %c", a, b, &extra);
+    const int numeric = a[0] >= '0' && a[0] <= '9';
+    if (n < 1) return 0;
+    if (!numeric && strcmp(a, "SMALL") && strcmp(a, "LARGE") && strcmp(a, "DOSA")) return 0;
+    if (n == 1 && !numeric) {
+        *count = 1;
+        *large = strcmp(a, "SMALL") != 0;
+        return 1;
+    }
+    if (n == 2 && numeric && a[1] == '\0' && a[0] >= '1' && a[0] <= '0' + DOSA_MAX_COUNT &&
+        (!strcmp(b, "SMALL") || !strcmp(b, "LARGE"))) {
+        *count = a[0] - '0';
+        *large = !strcmp(b, "LARGE");
+        return 1;
+    }
+    return -1;
 }
 
 static void process_command(char *cmd, int moving)
@@ -2003,24 +2265,37 @@ static void process_command(char *cmd, int moving)
     }
     if (!strcmp(cmd, "PING")) { send_text("PONG\r\n"); return; }
     if (!strcmp(cmd, "STATUS")) { send_text("READY\r\n"); return; }
-    if (!strcmp(cmd, "DOSA")) {
+    int count, large;
+    const int dosa_cmd = parse_dosa(cmd, &count, &large);
+    if (dosa_cmd) {
+        if (dosa_cmd < 0) {
+            send_text("ERR USE SMALL, LARGE, DOSA, 1-3 SMALL OR 1-3 LARGE\r\n");
+            return;
+        }
         const int already_homed = startup_home_ready && y_startup_ready;
         startup_home_ready = 0;
         y_startup_ready = 0;
-        run_cycle(1, already_homed);
+        run_cycle(1, already_homed, count, large);
         return;
     }
     if (!strcmp(cmd, "SPIRAL")) {
         const int already_homed = startup_home_ready && y_startup_ready;
         startup_home_ready = 0;
         y_startup_ready = 0;
-        run_cycle(0, already_homed);
+        run_cycle(0, already_homed, 1, 0);
         return;
     }
     if (!strcmp(cmd, "CENTER")) {
         startup_home_ready = 0;
+        y_startup_ready = 0;
         at_center = 1;
-        send_text("CENTER SET\r\n");
+#if X_HOMING_ENABLED
+        center_commanded = 1;
+        x_ref_valid = 0;
+        y_ref_valid = 0;
+        cal_active = 0;
+#endif
+        send_text("MANUAL XYZ CENTER CONFIRMED; SAVED OFFSETS KEPT UNTIL PY SAVES NEW ONES\r\n");
         return;
     }
 
@@ -2064,8 +2339,10 @@ static void process_command(char *cmd, int moving)
  * another command name, or typing the longer command would fire the shorter. */
 static int is_immediate_command(const char *s)
 {
+    /* SMALL, LARGE, DOSA and "<n> SMALL|LARGE" start a cycle, so they wait for
+     * Enter: a half-typed or mistyped line can never run. */
     if (!strcmp(s, "PING") || !strcmp(s, "STATUS") || !strcmp(s, "SPIRAL") ||
-        !strcmp(s, "STOP") || !strcmp(s, "DOSA") || !strcmp(s, "CENTER"))
+        !strcmp(s, "STOP") || !strcmp(s, "CENTER"))
         return 1;
 #if X_HOMING_ENABLED
     if (!strcmp(s, "PY") || !strcmp(s, "PZ") || !strcmp(s, "HOME") || !strcmp(s, "HSTAT") ||
@@ -2131,29 +2408,29 @@ static void poll_uart(int moving)
 }
 
 #if X_HOMING_ENABLED
-/* After reset: with a valid saved calibration, home X, Y and Z and return to
- * the start position. Then remain idle until the user explicitly sends DOSA or
- * SPIRAL. The first cycle reuses this completed homing operation. */
+/* Optional startup homing. AUTO_HOME_ON_BOOT defaults to 0, so reset/flash
+ * leaves all motors idle. DOSA/SPIRAL perform homing on explicit command. */
 static void boot_autohome(void)
 {
-    uint32_t saved_x = 0, saved_y = 0;
-    const cal_state_t c = cal_load(&saved_x, &saved_y);
-    send_fmt("DUAL-AXIS CALIBRATION STORAGE: %s\r\n", cal_state_text[c]);
+    uint32_t saved_x = 0, saved_y = 0, saved_z = 0;
+    const cal_state_t c = cal_load(&saved_x, &saved_y, &saved_z);
+    send_fmt("XYZ CALIBRATION STORAGE: %s\r\n", cal_state_text[c]);
     if (c != CAL_VALID) {
-        send_text("RUN PY ONCE: CALIBRATE X AND Y AND SAVE BOTH OFFSETS\r\n");
+        send_text("POSITION XYZ MANUALLY, SEND CENTER, THEN PY TO SAVE ALL OFFSETS\r\n");
         return;
     }
     home_offset = saved_x;
     y_home_offset = saved_y;
+    z_last_dist = saved_z;
     home_offset_ok = y_home_offset_ok = 1;
-    send_fmt("SAVED OFFSETS: X=%lu Y=%lu\r\n",
-             (unsigned long)saved_x, (unsigned long)saved_y);
+    send_fmt("SAVED OFFSETS: X=%lu Y=%lu Z=%lu\r\n",
+             (unsigned long)saved_x, (unsigned long)saved_y, (unsigned long)saved_z);
     if (!AUTO_HOME_ON_BOOT) {
-        send_text("AUTOMATIC HOMING DISABLED\r\n");
+        send_text("AUTOMATIC HOMING DISABLED; DOSA/SPIRAL WILL HOME USING SAVED OFFSETS\r\n");
         return;
     }
-    if (!limit_gpio_ok || !y_limit_gpio_ok) {
-        send_text("AUTOMATIC HOMING NOT STARTED: CHECK X P2.7 AND Y P0.7 GPIO\r\n");
+    if (!limit_gpio_ok || !y_limit_gpio_ok || !z_limit_gpio_ok) {
+        send_text("AUTOMATIC HOMING NOT STARTED: CHECK X P2.7, Y P0.7 AND Z P2.8 GPIO\r\n");
         return;
     }
     stop_requested = 0;
@@ -2191,14 +2468,14 @@ int main(void)
         send_text("ERR RELAY GPIO INIT\r\n");
         while (1) {}
     }
-    send_text("MAX32690 READY; STARTUP HOMING: X, Y AND Z TOGETHER; WAIT FOR DOSA\r\n");
+    send_text("MAX32690 READY; MOTORS IDLE; SEND DOSA TO HOME AND RUN\r\n");
 #if X_HOMING_ENABLED
     send_fmt("X LIMIT=%s GPIO=%s; Y LIMIT=%s GPIO=%s; Z LIMIT=%s GPIO=%s (CCW HOME)\r\n",
              X_LIMIT_PIN_NAME, limit_gpio_ok ? "OK" : "FAILED",
              Y_LIMIT_PIN_NAME, y_limit_gpio_ok ? "OK" : "FAILED",
              Z_LIMIT_PIN_NAME, z_limit_gpio_ok ? "OK" : "FAILED");
-    if (!limit_gpio_ok || !y_limit_gpio_ok)
-        send_text("ERR X/Y LIMIT GPIO INIT; DOSA DISABLED\r\n");
+    if (!limit_gpio_ok || !y_limit_gpio_ok || !z_limit_gpio_ok)
+        send_text("ERR XYZ LIMIT GPIO INIT; DOSA DISABLED\r\n");
     if (!z_limit_gpio_ok)
         send_text("WARN Z CALIBRATION UNAVAILABLE: CHECK P2.8\r\n");
 #endif

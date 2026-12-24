@@ -1,0 +1,9 @@
+15 45 25 full-face mesh positions. Max overlap mm3 0.0
+14 42 25 full-face mesh positions. Max overlap mm3 0.0
+Gap 2.2 both halves clear radial sweep and tangent. Minimum nominal lip margin 0.6
+Gap 3.0 both halves clear radial sweep and tangent. Minimum nominal lip margin 1.4
+Gap 3.5 both halves clear radial sweep and tangent. Minimum nominal lip margin 1.9
+Gap 4.0 both halves clear radial sweep and tangent. Minimum nominal lip margin 2.4
+Gap 4.5 both halves clear radial sweep and tangent. Minimum nominal lip margin 2.9
+Gap 5.0 both halves clear radial sweep and tangent. Minimum nominal lip margin 3.4
+Gap 5.5 both halves clear radial sweep and tangent. Minimum nominal lip margin 3.9
